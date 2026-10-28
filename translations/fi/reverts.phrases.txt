@@ -962,7 +962,7 @@
 	}
 	"Phlog_Release"
 	{
-		"fi"	"Julkaisuversio: MMMPHin aktivointi täyttää terveyden 90%% vahinkosiedolla pilkatessa, MMMPH vaatii 225 tulivahinkoa, vaikutus kestää 13 sekuntia"
+		"fi"	"Julkaisuversio: MMMPHin aktivointi täyttää terveyden 90%% vahinkosiedolla pilkatessa, MMMPH vaatii 225 tulivahinkoa, boosti kestää 12 sekuntia"
 	}
 	"Phlog_March2012"
 	{
