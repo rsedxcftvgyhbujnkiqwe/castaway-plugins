@@ -102,7 +102,6 @@ int resistance_mapping[] =
 #define LOADOUT_POSITION_SECONDARY 1
 #define SENTRYGUN_ADD_SHELLS 40
 #define SENTRYGUN_MAX_SHELLS_1 150
-#define OBJ_ATTACHMENT_SAPPER 3
 #define TF_WEAPON_SNIPERRIFLE_CHARGE_PER_SEC 50.0
 #define TF_WEAPON_SNIPERRIFLE_DAMAGE_MAX 150.0
 #define FLIGHT_TIME_TO_MAX_STUN_OLD	1.0
@@ -1656,7 +1655,7 @@ public void OnGameFrame() {
 										// here the desired recharge time is 15 seconds, old time 10 seconds and constant is 1/3
 										// the nudge constant is the division by 3.0 below
 										// => 10 / ( 1 - 1/3 ) = 15
-										SetEntPropFloat(weapon, Prop_Send, "m_flEffectBarRegenTime", timer + GetTickInterval() / 3.0);
+										SetEntPropFloat(weapon, Prop_Send, "m_flEffectBarRegenTime", timer + GetGameFrameTime() / 3.0);
 									}
 								}
 							}
@@ -1676,7 +1675,7 @@ public void OnGameFrame() {
 					}
 
 					{
-						// sodapopper stuff
+						// sodapopper hype handling
 
 						if (ItemIsEnabled(Wep_SodaPopper)) {
 							weapon = GetEntPropEnt(idx, Prop_Send, "m_hActiveWeapon");
@@ -1684,11 +1683,7 @@ public void OnGameFrame() {
 							if (weapon > 0) {
 								GetEntityClassname(weapon, class, sizeof(class));
 
-								if (
-									players[idx].is_under_hype == false &&
-									StrEqual(class, "tf_weapon_soda_popper") &&
-									TF2_IsPlayerInCondition(idx, TFCond_CritHype) == false
-								) {
+								if (StrEqual(class, "tf_weapon_soda_popper")) {
 									if (
 										GetItemVariant(Wep_SodaPopper) == 1 &&
 										GetEntPropFloat(idx, Prop_Send, "m_flHypeMeter") >= 99.5
@@ -1697,53 +1692,48 @@ public void OnGameFrame() {
 									}
 
 									if (
-										weapon == GetEntPropEnt(idx, Prop_Send, "m_hActiveWeapon") &&
+										players[idx].is_under_hype == false &&
+										TF2_IsPlayerInCondition(idx, TFCond_CritHype) == false &&
 										GetEntProp(idx, Prop_Data, "m_nWaterLevel") <= 1 &&
 										GetEntityMoveType(idx) == MOVETYPE_WALK
 									) {
 										// add hype according to speed
+										hype = GetEntPropFloat(idx, Prop_Send, "m_flHypeMeter");
 
 										GetEntPropVector(idx, Prop_Data, "m_vecVelocity", pos1);
+										hype += GetVectorLength(pos1) * GetGameFrameTime() / cvar_ref_tf_scout_hype_mod.FloatValue;
 
-										hype = GetVectorLength(pos1);
-										hype = (hype * GetTickInterval());
-										hype = (hype / cvar_ref_tf_scout_hype_mod.FloatValue);
-										hype = (hype + GetEntPropFloat(idx, Prop_Send, "m_flHypeMeter"));
-										hype = (hype > 100.0 ? 100.0 : hype);
-
-										SetEntPropFloat(idx, Prop_Send, "m_flHypeMeter", hype);
+										SetEntPropFloat(idx, Prop_Send, "m_flHypeMeter", clamp(hype, 0.0, 100.0));
 									}
 								}
+							}
 
-								// hype meter drain
-								if (
-									GetItemVariant(Wep_SodaPopper) == 1 &&
-									players[idx].is_under_hype
-								) {
-									hype = GetEntPropFloat(idx, Prop_Send, "m_flHypeMeter");
+							// hype meter drain
+							if (
+								GetItemVariant(Wep_SodaPopper) == 1 &&
+								players[idx].is_under_hype
+							) {
+								hype = GetEntPropFloat(idx, Prop_Send, "m_flHypeMeter");
 
-									if (hype <= 0.0)
-									{
-										players[idx].is_under_hype = false;
+								if (hype <= 0.0) {
+									players[idx].is_under_hype = false;
+								}
+								else {
+									// Apply minicrit condition
+									bool has_lunchbox = player_weapons[idx][Wep_Bonk] || player_weapons[idx][Wep_CritCola];
+									TF2_AddCondition(idx, has_lunchbox ? TFCond_CritHype : TFCond_CritCola, 0.100, 0);
+
+									if (
+										TF2_IsPlayerInCondition(idx, TFCond_CritCola) &&
+										!has_lunchbox
+									) {
+										// allow mini-crit buff to last indefinitely
+										SetEntPropFloat(idx, Prop_Send, "m_flEnergyDrinkMeter", 100.0);
 									}
-									else
-									{
-										// Apply minicrit condition
-										bool has_lunchbox = player_weapons[idx][Wep_Bonk] || player_weapons[idx][Wep_CritCola];
-										TF2_AddCondition(idx, has_lunchbox ? TFCond_CritHype : TFCond_CritCola, 0.100, 0);
 
-										if (
-											TF2_IsPlayerInCondition(idx, TFCond_CritCola) &&
-											!has_lunchbox
-										) {
-											// allow mini-crit buff to last indefinitely
-											SetEntPropFloat(idx, Prop_Send, "m_flEnergyDrinkMeter", 100.0);
-										}
-
-										if (TF2_IsPlayerInCondition(idx, TFCond_CritHype) == false) {
-											hype -= GetTickInterval() * 0.75 * GetEntDataFloat(idx, CTFPlayerShared_m_fEnergyDrinkConsumeRate);
-											SetEntPropFloat(idx, Prop_Send, "m_flHypeMeter", floatMax(hype, 0.0));
-										}
+									if (TF2_IsPlayerInCondition(idx, TFCond_CritHype) == false) {
+										hype -= GetGameFrameTime() * 0.75 * GetEntDataFloat(idx, CTFPlayerShared_m_fEnergyDrinkConsumeRate);
+										SetEntPropFloat(idx, Prop_Send, "m_flHypeMeter", floatMax(hype, 0.0));
 									}
 								}
 							}
@@ -3798,7 +3788,7 @@ void CacheWeapons(int client, bool spawn_event = false) {
 public Action Event_OnObjectDestroyed(Event event, const char[] name, bool dontBroadcast) {
 	if (
 		ItemIsEnabled(Feat_Sentry) &&
-		event.GetInt("objecttype") == OBJ_ATTACHMENT_SAPPER
+		event.GetInt("objecttype") == view_as<int>(TFObject_Sapper)
 	) {
 		int sapper = event.GetInt("index");
 		if (sapper > 0) {
@@ -7817,7 +7807,7 @@ stock int FindBuiltTeleporterExitOwnedByClient(int client) {
 				return obj;
 			}
 		}
-	}	
+	}
 	return -1;
 }
 
