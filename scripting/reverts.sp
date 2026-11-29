@@ -2510,6 +2510,9 @@ void SDKHookCB_SpawnPostWeapon(int entity) {
 
 
 public void ApplyRevertsToItem(int entity) {
+	if (!HasEntProp(entity, Prop_Send, "m_iItemDefinitionIndex"))
+		return;
+
 	int index = GetEntProp(entity, Prop_Send, "m_iItemDefinitionIndex");
 	char class[64];
 	GetEntityClassname(entity, class, sizeof(class));
