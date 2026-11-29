@@ -471,7 +471,6 @@ enum
 	Feat_Medigun, // All Mediguns
 	Feat_Minigun, // All Miniguns
 	Feat_Sentry, // All Sentry Guns
-	Feat_SniperQuickscope, // Sniper 200ms Quickscope Delay Revert
 	Feat_SniperRifle, // All Sniper Rifles
 	Feat_Stickybomb, // All Stickybomb Launchers
 	Feat_Sword, // All Swords
@@ -710,8 +709,8 @@ public void OnPluginStart() {
 	ItemDefine("medigun", "Medigun_PreMYM", CLASSFLAG_MEDIC, Feat_Medigun);
 	ItemDefine("miniramp", "Minigun_ramp_PreLW", CLASSFLAG_HEAVY, Feat_Minigun);
 	ItemDefine("sentry", "Sentry_PreTB", CLASSFLAG_ENGINEER, Feat_Sentry);
-	ItemDefine("sniperquickscope", "SniperQuickscope_Pre2008", CLASSFLAG_SNIPER | ITEMFLAG_DISABLED, Feat_SniperQuickscope);
 	ItemDefine("sniperrifles", "SniperRifle_PreLW", CLASSFLAG_SNIPER, Feat_SniperRifle);
+	ItemVariant(Feat_SniperRifle, "SniperRifle_Pre2008");
 	ItemDefine("stickybomb", "Stickybomb_PreLW", CLASSFLAG_DEMOMAN | ITEMFLAG_DISABLED, Feat_Stickybomb);
 	ItemVariant(Feat_Stickybomb, "Stickybomb_Pre2009");
 	ItemDefine("swords", "Swords_PreTB", CLASSFLAG_DEMOMAN, Feat_Sword);
@@ -3332,7 +3331,6 @@ void CacheWeapons(int client, bool spawn_event = false) {
 				}
 				else if (StrStartsWith(class, "tf_weapon_sniperrifle")) {
 					player_weapons[client][Feat_SniperRifle] = true;
-					player_weapons[client][Feat_SniperQuickscope] = true;
 				}
 
 				else if (StrEqual(class, "tf_weapon_lunchbox")) {
@@ -6652,7 +6650,7 @@ MRESReturn DHookCallback_CTFRevolver_CanFireCriticalShot_Pre(int entity, DHookRe
 MRESReturn DHookCallback_CTFSniperRifle_CanFireCriticalShot_Pre(int entity, DHookReturn returnValue, DHookParam parameters) {
 	int owner = GetEntPropEnt(entity, Prop_Send, "m_hOwnerEntity");
 	if (
-		ItemIsEnabled(Feat_SniperQuickscope) &&
+		GetItemVariant(Feat_SniperRifle) > 0 &&
 		parameters.Get(1) &&
 		owner > 0 &&
 		owner <= MaxClients &&
