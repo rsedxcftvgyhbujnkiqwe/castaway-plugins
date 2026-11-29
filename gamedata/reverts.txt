@@ -370,6 +370,11 @@
 				"windows"	"428"
 				"linux"		"435"
 			}
+			"CTFSniperRifle::CanFireCriticalShot"
+			{
+				"windows"	"439"
+				"linux"		"446"
+			}
 
 			// ╔══════════════════════════════════════════════╗
 			// ║       Private/Protected Member Offsets       ║
@@ -1213,6 +1218,24 @@
 				"callconv"	"thiscall"
 				"this"		"entity"
 				"return"	"bool"
+			}
+			"CTFSniperRifle::CanFireCriticalShot"
+			{
+				"offset"	"CTFSniperRifle::CanFireCriticalShot"
+				"hooktype"	"entity"
+				"this"		"entity"
+				"return"	"bool"
+				"arguments"
+				{
+					"bIsHeadshot"
+					{
+						"type"	"bool"
+					}
+					"pTarget"
+					{
+						"type"	"int"
+					}
+				}
 			}
 		}
 	}
