@@ -314,11 +314,6 @@
 				"windows"	"428"
 				"linux"		"435"
 			}
-			"CTFSniperRifle::CanFireCriticalShot"
-			{
-				"windows"	"439"
-				"linux"		"446"
-			}
 
 			// ╔══════════════════════════════════════════════╗
 			// ║       Private/Protected Member Offsets       ║
@@ -500,7 +495,7 @@
 			}
 			"CTFRevolver::CanFireCriticalShot"
 			{
-				"offset"	"CTFRevolver::CanFireCriticalShot"
+				"offset"	"CTFWeaponBase::CanFireCriticalShot"
 				"hooktype"	"entity"
 				"this"		"entity"
 				"return"	"bool"
@@ -1088,7 +1083,7 @@
 			}
 			"CTFSniperRifle::CanFireCriticalShot"
 			{
-				"offset"	"CTFSniperRifle::CanFireCriticalShot"
+				"offset"	"CTFWeaponBase::CanFireCriticalShot"
 				"hooktype"	"entity"
 				"this"		"entity"
 				"return"	"bool"
