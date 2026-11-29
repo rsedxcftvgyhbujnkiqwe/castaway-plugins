@@ -279,6 +279,8 @@ enum struct Player {
 	int powerjack_frame;
 	int feign_frame;
 	int no_effect_stun_frame;
+	float sniper_quickscope_fov_time;
+	bool sniper_quickscope_modified;
 }
 
 enum struct Entity {
@@ -361,6 +363,7 @@ DynamicHook dhook_CBaseCombatWeapon_Holster;
 DynamicHook dhook_CTFWeaponBase_GetSpeedMod;
 DynamicHook dhook_CTFGameRules_PlayerMayCapturePoint;
 DynamicHook dhook_CTFWeaponBaseGrenadeProj_InitGrenade;
+DynamicHook dhook_CTFSniperRifle_CanFireCriticalShot;
 
 DynamicDetour dhook_CTFPlayer_CanDisguise;
 DynamicDetour dhook_CTFPlayer_CalculateMaxSpeed;
@@ -707,6 +710,7 @@ public void OnPluginStart() {
 	ItemDefine("miniramp", "Minigun_ramp_PreLW", CLASSFLAG_HEAVY, Feat_Minigun);
 	ItemDefine("sentry", "Sentry_PreTB", CLASSFLAG_ENGINEER, Feat_Sentry);
 	ItemDefine("sniperrifles", "SniperRifle_PreLW", CLASSFLAG_SNIPER, Feat_SniperRifle);
+	ItemVariant(Feat_SniperRifle, "SniperRifle_Pre2008");
 	ItemDefine("stickybomb", "Stickybomb_PreLW", CLASSFLAG_DEMOMAN | ITEMFLAG_DISABLED, Feat_Stickybomb);
 	ItemVariant(Feat_Stickybomb, "Stickybomb_Pre2009");
 	ItemDefine("swords", "Swords_PreTB", CLASSFLAG_DEMOMAN, Feat_Sword);
@@ -1015,7 +1019,7 @@ public void OnPluginStart() {
 		dhook_CTFGameRules_PlayerMayCapturePoint = DynamicHook.FromConf(conf, "CTFGameRules::PlayerMayCapturePoint");
 		dhook_CTFWeaponBaseGrenadeProj_InitGrenade = DynamicHook.FromConf(conf, "CTFWeaponBaseGrenadeProj::InitGrenade");
 		dhook_CTFWeaponBase_CanAttack = DynamicHook.FromConf(conf, "CTFWeaponBase::CanAttack");
-
+		dhook_CTFSniperRifle_CanFireCriticalShot = DynamicHook.FromConf(conf, "CTFSniperRifle::CanFireCriticalShot");
 		dhook_CTFPlayer_CanDisguise = DynamicDetour.FromConf(conf, "CTFPlayer::CanDisguise");
 		dhook_CTFPlayer_CalculateMaxSpeed = DynamicDetour.FromConf(conf, "CTFPlayer::TeamFortress_CalculateMaxSpeed");
 		dhook_CTFPlayer_AddToSpyKnife = DynamicDetour.FromConf(conf, "CTFPlayer::AddToSpyKnife");
@@ -1163,7 +1167,7 @@ public void OnPluginStart() {
 	VALIDATE_HANDLE(dhook_CTFGameRules_PlayerMayCapturePoint);
 	VALIDATE_HANDLE(dhook_CTFWeaponBaseGrenadeProj_InitGrenade);
 	VALIDATE_HANDLE(dhook_CTFWeaponBase_CanAttack);
-
+	VALIDATE_HANDLE(dhook_CTFSniperRifle_CanFireCriticalShot);
 	VALIDATE_HANDLE(dhook_CTFPlayer_CanDisguise);
 	VALIDATE_HANDLE(dhook_CTFPlayer_CalculateMaxSpeed);
 	VALIDATE_HANDLE(dhook_CTFPlayer_AddToSpyKnife);
@@ -2238,6 +2242,8 @@ public void OnEntityCreated(int entity, const char[] class) {
 	}
 	else if (StrStartsWith(class, "tf_weapon_sniperrifle")) {
 		dhook_CBaseCombatWeapon_ItemPostFrame.HookEntity(Hook_Post, entity, DHookCallback_CBaseCombatWeapon_ItemPostFrame_Post);
+		dhook_CTFSniperRifle_CanFireCriticalShot.HookEntity(Hook_Pre, entity, DHookCallback_CTFSniperRifle_CanFireCriticalShot_Pre);
+		dhook_CTFSniperRifle_CanFireCriticalShot.HookEntity(Hook_Post, entity, DHookCallback_CTFSniperRifle_CanFireCriticalShot_Post);
 
 		if (StrEqual(class, "tf_weapon_sniperrifle_decap")) {
 			dhook_CTFWeaponBase_PrimaryAttack.HookEntity(Hook_Pre, entity, DHookCallback_CTFWeaponBase_PrimaryAttack_Pre);
@@ -6636,6 +6642,39 @@ MRESReturn DHookCallback_CTFRevolver_CanFireCriticalShot_Pre(int entity, DHookRe
 		// Set pTarget to NULL such that the distance check for crit fails and allows the Ambassador to headshot from any range.
 		parameters.Set(2, Address_Null);
 		return MRES_ChangedHandled;
+	}
+
+	return MRES_Ignored;
+}
+
+MRESReturn DHookCallback_CTFSniperRifle_CanFireCriticalShot_Pre(int entity, DHookReturn returnValue, DHookParam parameters) {
+	int owner = GetEntPropEnt(entity, Prop_Send, "m_hOwnerEntity");
+	if (
+		GetItemVariant(Feat_SniperRifle) > 0 &&
+		parameters.Get(1) &&
+		owner > 0 &&
+		owner <= MaxClients &&
+		IsClientInGame(owner) &&
+		!players[owner].sniper_quickscope_modified
+	) {
+		players[owner].sniper_quickscope_fov_time = GetEntPropFloat(owner, Prop_Send, "m_flFOVTime");
+		players[owner].sniper_quickscope_modified = true;
+
+		SetEntPropFloat(owner, Prop_Send, "m_flFOVTime", GetGameTime() - 0.21);
+	}
+
+	return MRES_Ignored;
+}
+
+MRESReturn DHookCallback_CTFSniperRifle_CanFireCriticalShot_Post(int entity, DHookReturn returnValue, DHookParam parameters) {
+	int owner = GetEntPropEnt(entity, Prop_Send, "m_hOwnerEntity");
+	if (
+		owner > 0 && 
+		owner <= MaxClients && 
+		players[owner].sniper_quickscope_modified
+	) {
+		SetEntPropFloat(owner, Prop_Send, "m_flFOVTime", players[owner].sniper_quickscope_fov_time);
+		players[owner].sniper_quickscope_modified = false;
 	}
 
 	return MRES_Ignored;

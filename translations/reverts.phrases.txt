@@ -578,7 +578,11 @@
 	}
 	"SniperRifle_PreLW"
 	{
-		"en"	"Reverted to pre-August 27, 2014; can jump immediately after firing a scoped shot (scope jumping)"
+		"en"	"Reverted to pre-August 27, 2014; can jump right after firing a scoped shot (scope jumping)"
+	}
+	"SniperRifle_Pre2008"
+	{
+		"en"	"Reverted to pre-Feb 14, 2008; can jump right after firing a scoped shot (scope jumping), can instantly headshot right after zooming in (no 0.2 sec headshot prevention delay when zooming)"
 	}
 	"Stickybomb_PreLW"
 	{
