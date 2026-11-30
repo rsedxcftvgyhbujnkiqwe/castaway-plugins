@@ -31,6 +31,9 @@
             }
         }
 
+        // Don't ask me why this works. It just does. The compiler did weird stuff to the function
+        // and in future updates look at the graph view in IDA.
+        // TODO: Windows
         "MemPatches"
         {
             "ForceAlways_StalemateOrOvertime_1"
@@ -55,6 +58,7 @@
                     "patch"  "\x90\x90\x90\x90\x90\x90"
                 }
             }
+            // this prevents a potential infinite loop
             "ForceAlways_StalemateOrOvertime_2"
             {
                 "signature" "CTeamplayRoundBasedRules::State_Think_RND_RUNNING"
