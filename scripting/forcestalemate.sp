@@ -109,7 +109,7 @@ bool ShouldStalemate() {
 
 public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
 {
-	CreateTimer(0.1, Timer_StalemateConfig);
+	//CreateTimer(0.1, Timer_StalemateConfig);
 }
 
 public Action Timer_StalemateConfig(Handle timer) {
