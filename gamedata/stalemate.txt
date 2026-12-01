@@ -1,5 +1,21 @@
 "Games"
 {
+    "#default"
+    {
+        "Offsets"
+        {
+            // arbitrary values for detecting the operating system
+            "OperatingSystem"
+            {
+                "linux"		"0"
+                "windows"	"1"
+                "mac"		"2"
+                "linux64"	"3"
+                "windows64"	"4"
+                "mac64"		"5"
+            }
+        }
+    }
     "tf"
     {
         "Signatures"
@@ -15,16 +31,19 @@
             }
         }
 
+        // Don't ask me why this works. It just does. The compiler did weird stuff to the function
+        // and in future updates look at the graph view in IDA.
+        // TODO: Windows
         "MemPatches"
         {
-            "ForceAlways_StalemateOrOvertime"
+            "ForceAlways_StalemateOrOvertime_1"
             {
                 "signature" "CTeamplayRoundBasedRules::State_Think_RND_RUNNING"
                 "linux"
                 {
-                    "offset" "197"
-                    "verify" "\x80\xBF\x2C\x03\x00\x00\x00\x75\x24" // CMP BYTE PTR [EDI+0x32C], 0  |  JNZ +0x24 (skip stalemate logic if false)
-                    "patch"  "\x80\xBF\x2C\x03\x00\x00\x00\xEB\x24" // CMP BYTE PTR [EDI+0x32C], 0  |  JMP +0x24 (force branch to always execute stalemate logic)
+                    "offset" "315"
+                    "verify" "\x0F\x84" // jz back to stalemate logic
+                    "patch"  "\x90\xE9" // make it jmp
                 }
                 "windows"
                 {
@@ -37,6 +56,17 @@
                     "offset" "454"
                     "verify" "\x0F\x84\x2A\x2A\x2A\x2A" // JZ loc_1803ECEA7
                     "patch"  "\x90\x90\x90\x90\x90\x90"
+                }
+            }
+            // this prevents a potential infinite loop
+            "ForceAlways_StalemateOrOvertime_2"
+            {
+                "signature" "CTeamplayRoundBasedRules::State_Think_RND_RUNNING"
+                "linux"
+                {
+                    "offset" "432"
+                    "verify" "\x75"
+                    "patch"  "\xEB"
                 }
             }
         }
