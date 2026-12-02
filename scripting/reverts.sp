@@ -6266,20 +6266,13 @@ MRESReturn DHookCallback_CTFProjectile_Arrow_BuildingHealingArrow_Pre(int entity
 	if (IsValidEntity(building)) {
 		entities[building].bolt_heal = false;
 
-		if (HasEntProp(building, Prop_Send, "m_nShieldLevel")) {
-			if (ItemIsEnabled(Wep_Wrangler)) {
-				// Fake the sentry being unshielded to allow for maximum healing potential.
-				entities[building].old_shield = GetEntProp(building, Prop_Send, "m_nShieldLevel");
-				SetEntProp(building, Prop_Send, "m_nShieldLevel", SHIELD_NONE);
-			}
-
-			if (
-				ItemIsEnabled(Wep_Gunslinger) &&
-				GetEntProp(building, Prop_Send, "m_bMiniBuilding")
-			) {
-				// Do not allow healing on mini sentries.
-				return MRES_Supercede;
-			}
+		if (
+			ItemIsEnabled(Wep_Wrangler) &&
+			HasEntProp(building, Prop_Send, "m_nShieldLevel")
+		) {
+			// Fake unshielded state to allow full healing
+			entities[building].old_shield = GetEntProp(building, Prop_Send, "m_nShieldLevel");
+			SetEntProp(building, Prop_Send, "m_nShieldLevel", SHIELD_NONE);
 		}
 
 		int attacker = GetEntityOwner(entity);
@@ -6289,29 +6282,41 @@ MRESReturn DHookCallback_CTFProjectile_Arrow_BuildingHealingArrow_Pre(int entity
 		) {
 			players[attacker].old_metal = -1;
 
-			if (TF2Attrib_HookValueFloat(0.0, "arrow_heals_buildings", attacker) > 0.0) {
+			if (TF2Attrib_HookValueInt(0, "arrow_heals_buildings", attacker) > 0) {
 				entities[building].bolt_heal = true;
 
-				// Fake the metal count to allow for free healing.
+				// Fake the metal count to allow for free healing
 				players[attacker].old_metal = GetEntProp(attacker, Prop_Data, "m_iAmmo", 4, TF_AMMO_METAL);
 				SetEntProp(attacker, Prop_Data, "m_iAmmo", 200, 4, TF_AMMO_METAL);
 			}
 		}
 	}
-
 	return MRES_Ignored;
 }
 
 MRESReturn DHookCallback_CBaseObject_Command_Repair_Pre(int entity, DHookReturn returnValue, DHookParam parameters) {
-	if (ItemIsEnabled(Wep_RescueRanger) && entities[entity].bolt_heal) {
+	MRESReturn ret = MRES_Ignored;
+	if (
+		ItemIsEnabled(Wep_RescueRanger) &&
+		entities[entity].bolt_heal
+	) {
 		entities[entity].bolt_heal = false;
 
 		// Set health-to-metal ratio to 1 such that the heal amount is not a multiple of 4 and can be any integer.
 		// Note that teleporters override this value to 5, which cannot be changed with this virtual hook alone.
 		parameters.Set(4, 1.0);
-		return MRES_ChangedHandled;
+		ret = MRES_ChangedHandled;
 	}
-	return MRES_Ignored;
+	if (
+		ItemIsEnabled(Wep_Gunslinger) &&
+		GetEntProp(entity, Prop_Send, "m_bMiniBuilding") &&
+		GetEntProp(entity, Prop_Send, "m_iObjectType") == view_as<int>(TFObject_Sentry)
+	) {
+		// Prevent repair for mini sentries
+		returnValue.Value = 0;
+		ret = MRES_Supercede;
+	}
+	return ret;
 }
 
 MRESReturn DHookCallback_CTFProjectile_Arrow_BuildingHealingArrow_Post(int entity, DHookParam parameters) {
@@ -6323,7 +6328,7 @@ MRESReturn DHookCallback_CTFProjectile_Arrow_BuildingHealingArrow_Post(int entit
 			ItemIsEnabled(Wep_Wrangler) &&
 			HasEntProp(building, Prop_Send, "m_nShieldLevel")
 		) {
-			// Revert the sentry's shield.
+			// Restore the sentry's shield
 			SetEntProp(building, Prop_Send, "m_nShieldLevel", entities[building].old_shield);
 		}
 	}
@@ -6334,11 +6339,10 @@ MRESReturn DHookCallback_CTFProjectile_Arrow_BuildingHealingArrow_Post(int entit
 		attacker >= 1 && attacker <= MaxClients &&
 		players[attacker].old_metal >= 0
 	) {
-		// Restore the player's metal count.
+		// Restore the metal count
 		SetEntProp(attacker, Prop_Data, "m_iAmmo", players[attacker].old_metal, 4, TF_AMMO_METAL);
 		players[attacker].old_metal = -1;
 	}
-
 	return MRES_Ignored;
 }
 
@@ -6450,7 +6454,7 @@ MRESReturn DHookCallback_CTFPlayer_RegenThink_Post(int client) {
 }
 
 MRESReturn DHookCallback_CObjectSentrygun_OnWrenchHit_Pre(int entity, DHookReturn returnValue, DHookParam parameters) {
-	// Fake the sentry being unshielded to allow for full repair.
+	// Fake unshielded state to allow full repair
 	if (
 		ItemIsEnabled(Wep_Wrangler) &&
 		IsValidEntity(entity) &&
@@ -6459,51 +6463,11 @@ MRESReturn DHookCallback_CObjectSentrygun_OnWrenchHit_Pre(int entity, DHookRetur
 		entities[entity].old_shield = GetEntProp(entity, Prop_Send, "m_nShieldLevel");
 		SetEntProp(entity, Prop_Send, "m_nShieldLevel", SHIELD_NONE);
 	}
-
-	// Do not allow repairs on mini sentries. Mini sentries can still get refilled with ammo.
-	if (
-		ItemIsEnabled(Wep_Gunslinger) &&
-		GetEntProp(entity, Prop_Send, "m_bMiniBuilding")
-	) {
-		// Refill ammo for mini sentry. Logic sourced from TF2 source code
-
-		bool did_work = false;
-		int client = parameters.Get(1);
-		if (
-			client > 0 &&
-			client <= MaxClients
-		) {
-			int metal = GetEntProp(client, Prop_Send, "m_iAmmo", 4, TF_AMMO_METAL);
-			int sentry_ammo = GetEntProp(entity, Prop_Send, "m_iAmmoShells");
-			int sentry_max_ammo = SENTRYGUN_MAX_SHELLS_1;
-
-			if (sentry_ammo < sentry_max_ammo && metal > 0) {
-				float amount_to_add_float = float(intMin(SENTRYGUN_ADD_SHELLS, metal));
-
-				if (GetEntProp(entity, Prop_Send, "m_nShieldLevel") == SHIELD_NORMAL) {
-					amount_to_add_float *= SHIELD_NORMAL_VALUE;
-				}
-
-				amount_to_add_float = floatMin(float(sentry_max_ammo - sentry_ammo), amount_to_add_float);
-
-				int amount_to_add = RoundToNearest(amount_to_add_float);
-				SetEntProp(client, Prop_Send, "m_iAmmo", intMax(metal - amount_to_add, 0), 4, TF_AMMO_METAL);
-				SetEntProp(entity, Prop_Send, "m_iAmmoShells", sentry_ammo + amount_to_add);
-
-				if (amount_to_add > 0) {
-					did_work = true;
-				}
-			}
-		}
-		returnValue.Value = did_work;
-		return MRES_Supercede;
-	}
-
 	return MRES_Ignored;
 }
 
 MRESReturn DHookCallback_CObjectSentrygun_OnWrenchHit_Post(int entity, DHookReturn returnValue, DHookParam parameters) {
-	// Revert the sentry's shield.
+	// Restore the sentry's shield
 	if (
 		ItemIsEnabled(Wep_Wrangler) &&
 		IsValidEntity(entity) &&
@@ -6521,7 +6485,7 @@ MRESReturn DHookCallback_CObjectSentrygun_StartBuilding_Post(int entity, DHookRe
 		GetEntProp(entity, Prop_Send, "m_bBuilding") &&
 		GetEntProp(entity, Prop_Send, "m_bMiniBuilding")
 	) {
-		// Mini sentries always start off at max health.
+		// Mini sentries always start at max health
 		SetEntDataFloat(entity, CBaseObject_m_flHealth, float(GetEntProp(entity, Prop_Send, "m_iMaxHealth")));
 	}
 	return MRES_Ignored;
@@ -6544,23 +6508,26 @@ MRESReturn DHookCallback_CObjectSentrygun_Construct_Post(int entity, DHookReturn
 		GetEntProp(entity, Prop_Send, "m_bBuilding") &&
 		GetEntProp(entity, Prop_Send, "m_bMiniBuilding")
 	) {
-		float m_flHealth = GetEntDataFloat(entity, CBaseObject_m_flHealth);
-		if (SDKCall(sdkcall_CBaseObject_GetReversesBuildingConstructionSpeed, entity)) {
-			// Sapped by Red-Tape Recorder
-			m_flHealth -= 0.5;
-		}
-		else if (GetItemVariant(Wep_Gunslinger) == 0) {
-			// Pre-GM Gunslinger, prevent mini sentries from gaining health while being built.
+		float m_flHealth;
+		if (GetItemVariant(Wep_Gunslinger) == 0) {
+			// Pre-GM Gunslinger, prevent mini sentries from self-healing while building
 			m_flHealth = entities[entity].minisentry_health;
-		} else {
-			// Release Gunslinger double heal rate on construction
-			float delta = m_flHealth - entities[entity].minisentry_health;
-			if (delta > 0.0) {
-				float health_max = float(GetEntProp(entity, Prop_Send, "m_iMaxHealth"));
-				m_flHealth = floatMin(entities[entity].minisentry_health + 2 * delta, health_max);
+		}
+		else {
+			m_flHealth = GetEntDataFloat(entity, CBaseObject_m_flHealth);
+			if (SDKCall(sdkcall_CBaseObject_GetReversesBuildingConstructionSpeed, entity)) {
+				// Sapped by Red-Tape Recorder
+				m_flHealth -= 0.5;
+			}
+			else {
+				// Release Gunslinger double heal rate on construction
+				float delta = m_flHealth - entities[entity].minisentry_health;
+				if (delta > 0.0) {
+					float health_max = float(GetEntProp(entity, Prop_Send, "m_iMaxHealth"));
+					m_flHealth = floatMin(entities[entity].minisentry_health + 2 * delta, health_max);
+				}
 			}
 		}
-
 		SetEntDataFloat(entity, CBaseObject_m_flHealth, m_flHealth);
 	}
 	return MRES_Ignored;
@@ -6572,22 +6539,23 @@ MRESReturn DHookCallback_CBaseObject_OnConstructionHit_Pre(int entity, DHookPara
 		GetEntProp(entity, Prop_Send, "m_bMiniBuilding") &&
 		HasEntProp(entity, Prop_Send, "m_nShieldLevel")
 	) {
+		// Mini sentries cannot be construction boosted
 		int client = parameters.Get(1);
 		if (client >= 1 && client <= MaxClients) {
 			players[client].minisentry_hit_frame = GetGameTickCount();
 		}
-		// Do not allow mini sentries to be construction boosted.
 		return MRES_Supercede;
 	}
 	return MRES_Ignored;
 }
 
 MRESReturn DHookCallback_CBaseObject_CreateAmmoPack_Pre(int entity, DHookReturn returnValue, DHookParam parameters) {
-	// Allow metal to be picked up from mini sentry gibs.
+	// Allow metal to be picked up from mini sentry gibs
 	if (
 		ItemIsEnabled(Wep_Gunslinger) &&
+		!parameters.Get(2) &&
 		GetEntProp(entity, Prop_Send, "m_bMiniBuilding") &&
-		!parameters.Get(2)
+		GetEntProp(entity, Prop_Send, "m_iObjectType") == view_as<int>(TFObject_Sentry)
 	) {
 		parameters.Set(2, 7);
 		return MRES_ChangedHandled;
