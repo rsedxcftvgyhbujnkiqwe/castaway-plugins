@@ -1817,6 +1817,17 @@ public void OnGameFrame() {
 					}
 				}
 
+				if (TF2_GetPlayerClass(idx) == TFClass_Pyro) {
+					// release phlog has no rage earn cooldown
+					if (
+						GetItemVariant(Wep_Phlogistinator) == 1 &&
+						TF2_IsPlayerInCondition(idx, TFCond_CritMmmph) &&
+						GetEntPropFloat(idx, Prop_Send, "m_flRageMeter") <= 0.0
+					) {
+						SetEntPropFloat(idx, Prop_Send, "m_flNextRageEarnTime", GetGameTime());
+					}
+				}
+
 				if (TF2_GetPlayerClass(idx) == TFClass_Heavy) {
 					{
 						// buffalo steak damage taken minicrits
