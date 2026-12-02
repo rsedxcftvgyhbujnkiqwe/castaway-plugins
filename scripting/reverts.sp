@@ -3058,10 +3058,17 @@ public void ApplyRevertsToItem(int entity) {
 				}
 			}
 		}
-		case 649: { if (ItemIsEnabled(Wep_Spycicle)) {
-			TF2Attrib_SetByDefIndex(entity, 156, 1.0); // silent killer
-			TF2Attrib_SetByDefIndex(entity, 361, 2.0); // become fireproof on hit by fire
-		}}
+		case 649: {
+			// common
+			if (ItemIsEnabled(Wep_Spycicle)) {
+				TF2Attrib_SetByDefIndex(entity, 156, 1.0); // silent killer
+				TF2Attrib_SetByDefIndex(entity, 361, 2.0); // become fireproof on hit by fire
+			}
+			// specific
+			if (GetItemVariant(Wep_Spycicle) == 1) {
+				TF2Attrib_SetByDefIndex(entity, 551, 1.0); // special taunt
+			}
+		}
 		case 265: { switch (GetItemVariant(Wep_StickyJumper)) {
 			case 0: { // StkJumper_Pre2013 (Pyromania Update version)
 				TF2Attrib_SetByDefIndex(entity, 89, 0.0); // max pipebombs decreased
