@@ -1207,7 +1207,7 @@ public void OnPluginStart() {
 		LogError("Failed to load dhooks, sdkcalls or patches");
 	}
 
-	dhook_CTFPlayer_CanDisguise.Enable(Hook_Post, DHookCallback_CTFPlayer_CanDisguise_Post);
+	dhook_CTFPlayer_CanDisguise.Enable(Hook_Pre, DHookCallback_CTFPlayer_CanDisguise_Pre);
 	dhook_CTFPlayer_CalculateMaxSpeed.Enable(Hook_Post, DHookCallback_CTFPlayer_CalculateMaxSpeed_Post);
 	dhook_CTFPlayer_AddToSpyKnife.Enable(Hook_Pre, DHookCallback_CTFPlayer_AddToSpyKnife_Pre);
 	dhook_CTFProjectile_Arrow_BuildingHealingArrow.Enable(Hook_Pre, DHookCallback_CTFProjectile_Arrow_BuildingHealingArrow_Pre);
@@ -4087,10 +4087,7 @@ Action SDKHookCB_OnTakeDamage(
 
 	// bool resist_damage = weapon <= 0 || TF2Attrib_HookValueInt(0, "mod_pierce_resists_absorbs", weapon) == 0;
 
-	if (
-		victim >= 1 &&
-		victim <= MaxClients
-	) {
+	if (victim >= 1 && victim <= MaxClients) {
 		// damage from any source
 
 		{
@@ -6103,12 +6100,7 @@ MRESReturn DHookCallback_CTFBaseRocket_GetRadius_Post(int entity, DHookReturn re
 }
 
 MRESReturn DHookCallback_CTFPlayer_CalculateMaxSpeed_Post(int client, DHookReturn returnValue) {
-	if (
-		client >= 1 &&
-		client <= MaxClients &&
-		IsValidEntity(client) &&
-		IsClientInGame(client)
-	) {
+	if (IsClientInGame(client) && IsPlayerAlive(client)) {
 		float multiplier = 1.0;
 
 		// Pre-April 2010 Sandman has no base movement penalty
@@ -6187,55 +6179,22 @@ MRESReturn DHookCallback_CTFPlayer_CalculateMaxSpeed_Post(int client, DHookRetur
 	return MRES_Ignored;
 }
 
-MRESReturn DHookCallback_CTFPlayer_CanDisguise_Post(int entity, DHookReturn returnValue) {
+MRESReturn DHookCallback_CTFPlayer_CanDisguise_Pre(int client, DHookReturn returnValue) {
 	if (
-		IsPlayerAlive(entity) &&
-		TF2_GetPlayerClass(entity) == TFClass_Spy &&
-		(GetGameTime() - players[entity].backstab_time) > 0.0 &&
-		(GetGameTime() - players[entity].backstab_time) < 0.5 &&
-		ItemIsEnabled(Wep_EternalReward)
+		ItemIsEnabled(Wep_EternalReward) &&
+		IsClientInGame(client) && IsPlayerAlive(client) &&
+		TF2_GetPlayerClass(client) == TFClass_Spy
 	) {
-		// CanDisguise() is being called from the eternal reward's DisguiseOnKill()
-		// so we have to overwrite the result, otherwise the "cannot disguise" attrib will block it
-
-		bool value = true;
-
-		char class[64];
-
-		int flag = GetEntPropEnt(entity, Prop_Send, "m_hItem");
-
-		if (flag > 0) {
-			GetEntityClassname(flag, class, sizeof(class));
-
-			if (
-				StrEqual(class, "item_teamflag") &&
-				GetEntProp(flag, Prop_Send, "m_nType") != TF_FLAGTYPE_PLAYER_DESTRUCTION
-			) {
-				value = false;
-			}
+		// The "cannot disguise" attribute blocks disguising as backstab victim
+		// In Mann vs Machine the time window is longer because backstabs drop your disguise first
+		if (
+			(GetGameTime() - players[client].backstab_time) < (playing_mvm ? 2.0 : 0.5) &&
+			TF2Attrib_HookValueInt(0, "set_cannot_disguise", client) == 1
+		) {
+			// Temporarily cancel out the attribute so backstab disguises work
+			TF2Attrib_AddCustomPlayerAttribute(client, "cannot disguise", -1.0, 0.001);
 		}
-
-		if (GetEntProp(entity, Prop_Send, "m_bHasPasstimeBall")) {
-			value = false;
-		}
-
-		int weapon = GetPlayerWeaponSlot(entity, TFWeaponSlot_Grenade); // wtf valve?
-
-		if (weapon > 0) {
-			GetEntityClassname(weapon, class, sizeof(class));
-
-			if (StrEqual(class, "tf_weapon_pda_spy") == false) {
-				value = false;
-			}
-		} else {
-			value = false;
-		}
-
-		returnValue.Value = value;
-
-		return MRES_Override;
 	}
-
 	return MRES_Ignored;
 }
 
@@ -6415,7 +6374,7 @@ MRESReturn DHookCallback_CTFAmmoPack_MakeHolidayPack(int pThis) {
 }
 #endif
 
-MRESReturn DHookCallback_CTFPlayer_AddToSpyKnife_Pre(int entity, DHookReturn returnValue, DHookParam parameters) {
+MRESReturn DHookCallback_CTFPlayer_AddToSpyKnife_Pre(int client, DHookReturn returnValue, DHookParam parameters) {
 	if (ItemIsEnabled(Wep_Spycicle)) {
 		returnValue.Value = false;
 		return MRES_Supercede;
@@ -6426,7 +6385,7 @@ MRESReturn DHookCallback_CTFPlayer_AddToSpyKnife_Pre(int entity, DHookReturn ret
 MRESReturn DHookCallback_CTFPlayer_RegenThink_Pre(int client) {
 	if (
 		!playing_mvm && // Don't proceed if in MvM
-		client >= 1 && client <= MaxClients
+		IsClientInGame(client) && IsPlayerAlive(client)
 	) {
 		if (
 			(
@@ -6564,10 +6523,7 @@ MRESReturn DHookCallback_CBaseObject_CreateAmmoPack_Pre(int entity, DHookReturn 
 }
 
 MRESReturn DHookCallback_CTFPlayer_GiveAmmo_Pre(int client, DHookReturn returnValue, DHookParam parameters) {
-	if (
-		client > 0 &&
-		client <= MaxClients
-	) {
+	if (IsClientInGame(client)) {
 		int amount = parameters.Get(1);
 		int ammo_idx = parameters.Get(2);
 		bool suppress_sound = parameters.Get(3);
@@ -6746,7 +6702,7 @@ MRESReturn DHookCallback_CTFPlayerShared_AddToSpyCloakMeter_Pre(Address pThis, D
 		) {
 			// cap dead ringer cloak gain to 35%
 			float val = parameters.Get(1);
-			parameters.Set(1, floatMin(val, 35.00));
+			parameters.Set(1, floatMin(val, 35.0));
 			return MRES_ChangedHandled;
 		}
 	}
@@ -6924,7 +6880,7 @@ MRESReturn DHookCallback_CTFLunchBox_ApplyBiteEffects_Post(int entity, DHookPara
 }
 
 MRESReturn DHookCallback_CTFPlayer_PickupWeaponFromOther_Post(int client, DHookReturn returnValue, DHookParam parameters) {
-	if (client >= 1 && client <= MaxClients) {
+	if (IsClientInGame(client)) {
 		CacheWeapons(client, false);
 	}
 	return MRES_Ignored;
@@ -7196,8 +7152,7 @@ MRESReturn DHookCallback_CTFPlayerShared_RemoveCond_Pre(Address pThis, DHookPara
 MRESReturn DHookCallback_CTFPlayer_ApplyPunchImpulseX_Pre(int client, DHookReturn returnValue, DHookParam parameters) {
 	if (
 		ItemIsEnabled(Wep_CozyCamper) &&
-		client >= 1 &&
-		client <= MaxClients
+		IsClientInGame(client)
 	) {
 		if (
 			TF2_GetPlayerClass(client) == TFClass_Sniper &&
@@ -7218,8 +7173,7 @@ MRESReturn DHookCallback_CTFPlayer_ApplyPushFromDamage_Pre(int client, DHookPara
 	int damage_custom = LoadFromAddress(info + CTakeDamageInfo_m_iDamageCustom, NumberType_Int32);
 	if (
 		ItemIsEnabled(Wep_LooseCannon) &&
-		client >= 1 &&
-		client <= MaxClients &&
+		IsClientInGame(client) &&
 		damage_custom == TF_CUSTOM_CANNONBALL_PUSH
 	) {
 		players[client].cannonball_frame = GetGameTickCount();
@@ -7261,8 +7215,7 @@ MRESReturn DHookCallback_CTFPlayer_ApplyPushFromDamage_Pre(int client, DHookPara
 MRESReturn DHookCallback_CTFPlayer_ApplyAbsVelocityImpulse_Pre(int client, DHookParam parameters) {
 	if (
 		ItemIsEnabled(Wep_LooseCannon) &&
-		client >= 1 &&
-		client <= MaxClients
+		IsClientInGame(client)
 	) {
 		//LogMessage("CTFPlayer::ApplyAbsVelocityImpulse(%L)", client);
 
@@ -7417,7 +7370,7 @@ MRESReturn DHookCallback_CTFPlayer_Event_KilledOther_Pre(int client, DHookParam 
 	int wearable = -1;
 	float refill = 0.0;
 	if (
-		client >= 1 && client <= MaxClients &&
+		IsClientInGame(client) &&
 		IsValidEntity(weapon)
 	) {
 		if (
@@ -7467,7 +7420,7 @@ MRESReturn DHookCallback_CTFPlayer_Event_KilledOther_Post(int client, DHookParam
 	Address info = parameters.Get(2);
 	int damage_custom = LoadFromAddress(info + CTakeDamageInfo_m_iDamageCustom, NumberType_Int32);
 	if (
-		client >= 1 && client <= MaxClients &&
+		IsClientInGame(client) &&
 		GetItemVariant(Wep_TideTurner) == 1 &&
 		player_weapons[client][Wep_TideTurner] &&
 		damage_custom == TF_CUSTOM_CHARGE_IMPACT
@@ -7483,7 +7436,7 @@ MRESReturn DHookCallback_CTFPlayer_Event_KilledOther_Post(int client, DHookParam
 
 MRESReturn DHookCallback_CTFPlayer_TakeHealth_Pre(int client, DHookReturn returnValue, DHookParam parameters) {
 	int flags;
-	if (client >= 1 && client <= MaxClients) {
+	if (IsClientInGame(client)) {
 		if (
 			ItemIsEnabled(Wep_Zatoichi) &&
 			players[client].zatoichi_frame == GetGameTickCount()
