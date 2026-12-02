@@ -632,24 +632,6 @@ public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max
 		}
 	}
 	delete gamedata;
-#if defined MEMORY_PATCHES
-	// mark these manually as the included __ext_sourcescramble_SetNTVOptional is empty
-	// if it happens to be populated in the future, feel free to remove these
-	// and call the included function instead
-	MarkNativeAsOptional("GetAddressOfCell");
-	MarkNativeAsOptional("GetAddressOfString");
-	MarkNativeAsOptional("MemoryPatch.CreateFromConf");
-	MarkNativeAsOptional("MemoryPatch.Validate");
-	MarkNativeAsOptional("MemoryPatch.Enable");
-	MarkNativeAsOptional("MemoryPatch.Disable");
-	MarkNativeAsOptional("MemoryPatch.Address.get");
-	MarkNativeAsOptional("MemoryBlock.MemoryBlock");
-	MarkNativeAsOptional("MemoryBlock.LoadFromOffset");
-	MarkNativeAsOptional("MemoryBlock.StoreToOffset");
-	MarkNativeAsOptional("MemoryBlock.Address.get");
-	MarkNativeAsOptional("MemoryBlock.Size.get");
-	MarkNativeAsOptional("MemoryBlock.Disown");
-#endif
 	return APLRes_Success;
 }
 
