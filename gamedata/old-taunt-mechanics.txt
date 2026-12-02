@@ -1,0 +1,34 @@
+"Games"
+{
+	"tf"
+	{
+		"Signatures"
+		{
+			"CTFPlayer::CanMoveDuringTaunt"
+			{
+				"library"	"server"
+				"linux"		"@_ZN9CTFPlayer18CanMoveDuringTauntEv"
+			}
+		}
+
+		"Offsets"
+		{
+			"CTFPlayer.m_flTauntNextStartTime"
+			{
+				"linux"		"8524"
+				"windows"	"8516"
+			}
+		}
+
+		"Functions"
+		{
+			"CTFPlayer::CanMoveDuringTaunt"
+			{
+				"signature"	"CTFPlayer::CanMoveDuringTaunt"
+				"callconv"	"thiscall"
+				"this"		"entity"
+				"return"	"bool"
+			}
+		}
+	}
+}
