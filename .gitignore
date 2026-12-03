@@ -30,6 +30,7 @@ scripting/nativevotes/*
 !scripting/old-flame-mechanics.sp
 !scripting/voterandomizer.sp
 !scripting/sourcetv_handler.sp
+!scripting/old-taunt-mechanics.sp
 
 #includes
 !scripting/include/
@@ -57,6 +58,7 @@ gamedata/*
 !gamedata/legacy/*
 !gamedata/old-flame-mechanics.txt
 !gamedata/votescramble.games.txt
+!gamedata/old-taunt-mechanics.txt
 
 !translations/
 translations/*
