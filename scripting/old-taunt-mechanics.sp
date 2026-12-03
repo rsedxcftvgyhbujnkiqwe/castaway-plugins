@@ -52,7 +52,7 @@ public void OnPluginStart()
 {
 	cvar_enable = CreateConVar("sm_oldtaunt_enable", "1", "Enable old taunt mechanics? (master toggle)", _, true, 0.0, true, 1.0);
 	cvar_slide_time = CreateConVar("sm_oldtaunt_slide_time", "1.0", "Time window for taunt sliding. Set to 0 to disable sliding, set to -1 for no limit", _, true, -1.0);
-	cvar_slide_special = CreateConVar("sm_oldtaunt_slide_special", "1", "Should special taunts (high five, phlog, eureka) be affected by taunt sliding?", _, true, 0.0, true, 1.0);
+	cvar_slide_special = CreateConVar("sm_oldtaunt_slide_special", "0", "Should special taunts (high five, phlog, eureka) be affected by taunt sliding?", _, true, 0.0, true, 1.0);
 
 	GameData conf = LoadGameConfigFile(PLUGIN_FILE_NAME);
 	if (conf == null)
@@ -93,40 +93,6 @@ public void OnGameFrame()
 	frame++;
 }
 
-public void OnEntityCreated(int entity, const char[] classname)
-{
-	if (entity <= MaxClients || entity >= 2048)
-		return;
-
-	if (StrEqual(classname, "instanced_scripted_scene"))
-	{
-		SDKHook(entity, SDKHook_SpawnPost, SDKHookCB_OnSceneSpawnPost);
-	}
-}
-
-void SDKHookCB_OnSceneSpawnPost(int entity)
-{
-	int owner = GetEntPropEnt(entity, Prop_Data, "m_hOwner");
-
-	if (owner >= 1 && owner <= MaxClients)
-	{
-		char scene[MAX_NAME_LENGTH];
-		GetEntPropString(entity, Prop_Data, "m_iszSceneFile", scene, sizeof(scene));
-
-		// pyro primary weapon taunt
-		if (StrStartsWith(scene, "scenes/player/pyro/low/taunt01"))
-		{
-			// check for phlog
-
-			int weapon = GetPlayerWeaponSlot(owner, TFWeaponSlot_Primary);
-			if (weapon > 0 && GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex") == 594)
-			{
-				g_Players[owner].special_taunt |= true;
-			}
-		}
-	}
-}
-
 public void TF2_OnConditionAdded(int client, TFCond condition)
 {
 	if (
@@ -142,6 +108,18 @@ public void TF2_OnConditionAdded(int client, TFCond condition)
 			GetEntProp(client, Prop_Send, "m_bIsReadyToHighFive") ||
 			GetEntData(client, offset_CTFPlayer_m_bIsTeleportingUsingEurekaEffect, 1)
 		);
+
+		if (TF2_GetPlayerClass(client) == TFClass_Pyro)
+		{
+			int weapon = GetEntPropEnt(client, Prop_Data, "m_hActiveWeapon");
+			if (
+				weapon > 0 &&
+				GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex") == 594 &&
+				GetEntProp(client, Prop_Send, "m_iTauntItemDefIndex") == -1
+			) {
+				g_Players[client].special_taunt |= true;
+			}
+		}
 	}
 }
 
