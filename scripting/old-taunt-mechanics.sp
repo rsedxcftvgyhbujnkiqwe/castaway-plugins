@@ -56,6 +56,8 @@ public void OnPluginStart()
 	cvar_slide_special = CreateConVar("sm_oldtaunt_slide_special", "0", "Should special taunts (high five, phlog, eureka) be affected by taunt sliding?", _, true, 0.0, true, 1.0);
 	cvar_no_delay = CreateConVar("sm_oldtaunt_no_delay", "1", "Allow taunting immediately after a taunt is canceled?", _, true, 0.0, true, 1.0);
 
+	AutoExecConfig(true, PLUGIN_FILE_NAME);
+
 	GameData conf = LoadGameConfigFile(PLUGIN_FILE_NAME);
 	if (conf == null)
 	{
