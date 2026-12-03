@@ -114,16 +114,12 @@ public void TF2_OnConditionAdded(int client, TFCond condition)
 			GetEntData(client, offset_CTFPlayer_m_bIsTeleportingUsingEurekaEffect, 1)
 		);
 
-		if (TF2_GetPlayerClass(client) == TFClass_Pyro)
-		{
-			int weapon = GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon");
-			if (
-				weapon > 0 &&
-				GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex") == 594 &&
-				GetEntProp(client, Prop_Send, "m_iTauntItemDefIndex") == -1
-			) {
-				g_Players[client].special_taunt |= true;
-			}
+		if (
+			TF2_GetPlayerClass(client) == TFClass_Pyro &&
+			GetEntProp(client, Prop_Send, "m_bRageDraining") &&
+			GetEntProp(client, Prop_Send, "m_iTauntItemDefIndex") == -1
+		) {
+			g_Players[client].special_taunt |= true;
 		}
 	}
 }
