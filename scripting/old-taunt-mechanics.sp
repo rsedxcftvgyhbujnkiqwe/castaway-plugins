@@ -20,6 +20,7 @@ public Plugin myinfo =
 };
 
 ConVar cvar_enable;
+ConVar cvar_slide_time;
 
 DynamicDetour detour_CTFPlayer_CanMoveDuringTaunt;
 
@@ -27,11 +28,13 @@ int offset_CTFPlayer_m_flTauntNextStartTime;
 
 enum struct Player_t
 {
-	bool runcmd_taunt;
+	bool move_override;
+	float taunt_start_time;
 
 	void Reset()
 	{
-		this.runcmd_taunt = false;
+		this.move_override = false;
+		this.taunt_start_time = 0.0;
 	}
 }
 Player_t g_Players[MAXPLAYERS+1];
@@ -39,6 +42,7 @@ Player_t g_Players[MAXPLAYERS+1];
 public void OnPluginStart()
 {
 	cvar_enable = CreateConVar("sm_oldtaunt_enable", "1", "Enable old taunt mechanics? (master toggle)", _, true, 0.0, true, 1.0);
+	cvar_slide_time = CreateConVar("sm_oldtaunt_slide_time", "1.0", "Time window for taunt sliding. Set to 0 to disable sliding, set to -1 for no limit", _, true, -1.0);
 
 	GameData conf = LoadGameConfigFile(PLUGIN_FILE_NAME);
 	if (conf == null)
@@ -82,6 +86,9 @@ public void OnClientPutInServer(int client)
 	g_Players[client].Reset();
 }
 
+// Taunt sliding historically occurred because of network latency. Upon initiating a taunt,
+// the client would cease movement inputs but the server still allowed movement inputs
+// to be processed when taunting.
 public void OnPlayerRunCmdPre(
 	int client, int buttons, int impulse, const float vel[3], const float angles[3],
 	int weapon, int subtype, int cmdnum, int tickcount, int seed, const int mouse[2]
@@ -91,7 +98,7 @@ public void OnPlayerRunCmdPre(
 		IsClientInGame(client) &&
 		!IsFakeClient(client)
 	) {
-		g_Players[client].runcmd_taunt = (
+		g_Players[client].move_override = (
 			TF2_IsPlayerInCondition(client, TFCond_Taunting) ||
 			TF2_IsPlayerInCondition(client, TFCond_HalloweenThriller)
 		);
@@ -104,19 +111,34 @@ public void TF2_OnConditionAdded(int client, TFCond condition)
 		cvar_enable.BoolValue &&
 		condition == TFCond_Taunting
 	) {
-		SetEntDataFloat(client, offset_CTFPlayer_m_flTauntNextStartTime, GetGameTime());
+		g_Players[client].taunt_start_time = GetGameTime();
+
+		// Allow taunting immediately if a previous taunt was canceled
+		SetEntDataFloat(client, offset_CTFPlayer_m_flTauntNextStartTime, g_Players[client].taunt_start_time);
 	}
 }
 
+// CTFPlayer::PlayerRunCommand blocks movement inputs if CanMoveDuringTaunt returns false.
+// Override the value for only the call in PlayerRunCommand such that taunt sliding happens.
+// We cannot have this override everywhere, because CTFGameMovement::TauntMove blocks the slide anyway
+// as it relies on taunt-specific movement variables that are zeroed for regular taunts.
 MRESReturn DetourCallback_CTFPlayer_CanMoveDuringTaunt_Post(int client, DHookReturn ret)
 {
 	if (
 		cvar_enable.BoolValue &&
-		g_Players[client].runcmd_taunt
+		g_Players[client].move_override
 	) {
-		g_Players[client].runcmd_taunt = false;
-		ret.Value = true;
-		return MRES_Override;
+		g_Players[client].move_override = false;
+
+		// Only allow slide for a short time after taunt starts
+		float slide_time = cvar_slide_time.FloatValue;
+		if (
+			slide_time == -1.0 ||
+			(GetGameTime() - g_Players[client].taunt_start_time) < slide_time
+		) {
+			ret.Value = true;
+			return MRES_Override;
+		}
 	}
 	return MRES_Ignored;
 }
