@@ -4,10 +4,18 @@
 	{
 		"Signatures"
 		{
+			// Windows signature:
+			// 1. xref "tf_allow_sliding_taunt" -> the ConVar's static-init thunk,
+			//    which constructs it: MOV ECX, 0x10B86988 (the ConVar object)
+			// 2. that object address is only xref'd by the thunk (ctor/dtor), so use
+			//    the m_pParent field at object+0x1C, 0x10B869A4 (unlabelled; reads as
+			//    zeros until static init runs)
+			// 3. xref 0x10B869A4 -> 0x1051B238 in CTFPlayer::CanMoveDuringTaunt
 			"CTFPlayer::CanMoveDuringTaunt"
 			{
 				"library"	"server"
 				"linux"		"@_ZN9CTFPlayer18CanMoveDuringTauntEv"
+				"windows"	"\x55\x8B\xEC\x51\x56\x8B\xF1\x8B\x0D\x2A\x2A\x2A\x2A\x85\xC9\x74\x2A\xE8\x2A\x2A\x2A\x2A\x84\xC0\x74\x2A\x8B\x15\x2A\x2A\x2A\x2A\xF3\x0F\x10\x82\xE0\x03\x00\x00"
 			}
 		}
 
