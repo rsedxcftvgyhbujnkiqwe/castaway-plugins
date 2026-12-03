@@ -23,6 +23,7 @@ public Plugin myinfo =
 ConVar cvar_enable;
 ConVar cvar_slide_time;
 ConVar cvar_slide_special;
+ConVar cvar_no_delay;
 
 DynamicDetour detour_CTFPlayer_CanMoveDuringTaunt;
 
@@ -53,6 +54,7 @@ public void OnPluginStart()
 	cvar_enable = CreateConVar("sm_oldtaunt_enable", "1", "Enable old taunt mechanics? (master toggle)", _, true, 0.0, true, 1.0);
 	cvar_slide_time = CreateConVar("sm_oldtaunt_slide_time", "1.0", "Time window for taunt sliding. Set to 0 to disable sliding, set to -1 for no limit", _, true, -1.0);
 	cvar_slide_special = CreateConVar("sm_oldtaunt_slide_special", "0", "Should special taunts (high five, phlog, eureka) be affected by taunt sliding?", _, true, 0.0, true, 1.0);
+	cvar_no_delay = CreateConVar("sm_oldtaunt_no_delay", "1", "Allow taunting immediately after a taunt is canceled?", _, true, 0.0, true, 1.0);
 
 	GameData conf = LoadGameConfigFile(PLUGIN_FILE_NAME);
 	if (conf == null)
@@ -102,7 +104,10 @@ public void TF2_OnConditionAdded(int client, TFCond condition)
 		g_Players[client].taunt_start_time = GetGameTime();
 
 		// Allow taunting immediately if a previous taunt was canceled
-		SetEntDataFloat(client, offset_CTFPlayer_m_flTauntNextStartTime, g_Players[client].taunt_start_time);
+		if (cvar_no_delay.BoolValue)
+		{
+			SetEntDataFloat(client, offset_CTFPlayer_m_flTauntNextStartTime, g_Players[client].taunt_start_time);
+		}
 
 		g_Players[client].special_taunt = (
 			GetEntProp(client, Prop_Send, "m_bIsReadyToHighFive") ||
@@ -111,7 +116,7 @@ public void TF2_OnConditionAdded(int client, TFCond condition)
 
 		if (TF2_GetPlayerClass(client) == TFClass_Pyro)
 		{
-			int weapon = GetEntPropEnt(client, Prop_Data, "m_hActiveWeapon");
+			int weapon = GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon");
 			if (
 				weapon > 0 &&
 				GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex") == 594 &&
