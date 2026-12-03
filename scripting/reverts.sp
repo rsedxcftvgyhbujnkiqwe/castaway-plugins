@@ -1555,30 +1555,36 @@ public void OnGameFrame() {
 
 						if (airdash_value > players[idx].scout_airdash_value) {
 							// airdash happened this frame
-
 							players[idx].scout_airdash_count++;
 
-							if (airdash_limit_new == 2) {
-								if (
-									GetItemVariant(Wep_Atomizer) == 0 ||
-									airdash_limit_new > airdash_limit_old
-								) {
-									// emit purple smoke (still shows white smoke too but good enough for now)
-									GetEntPropVector(idx, Prop_Send, "m_vecOrigin", pos1);
-									ParticleShowSimple("doublejump_puff_alt", pos1);
-								}
+							bool show_smoke = false;
+							if (
+								GetItemVariant(Wep_Atomizer) == 0 &&
+								airdash_limit_new == 2
+							) {
+								// show smoke on double jumps too
+								show_smoke = true;
 
+								// self-damage
 								if (players[idx].scout_airdash_count == 2) {
-									// atomizer global jump
-									if (GetItemVariant(Wep_Atomizer) == 0) {
-										SDKHooks_TakeDamage(idx, idx, idx, 10.0, (DMG_BULLET|DMG_PREVENT_PHYSICS_FORCE), -1, NULL_VECTOR, NULL_VECTOR);
-									}
-
-									if (airdash_limit_new > airdash_limit_old) {
-										// only play sound if the game doesn't play it
-										EmitSoundToAll("misc/banana_slip.wav", idx, SNDCHAN_AUTO, 30, (SND_CHANGEVOL|SND_CHANGEPITCH), 1.0, 100);
-									}
+									SDKHooks_TakeDamage(idx, idx, idx, 10.0, (DMG_BULLET|DMG_PREVENT_PHYSICS_FORCE), -1, NULL_VECTOR, NULL_VECTOR);
 								}
+							}
+
+							if (
+								players[idx].scout_airdash_count >= 2 &&
+								airdash_limit_new >= 2 &&
+								airdash_limit_new > airdash_limit_old
+							) {
+								// play effects if the game doesn't do it
+								show_smoke = true;
+								EmitSoundToAll("misc/banana_slip.wav", idx, SNDCHAN_AUTO, 30, (SND_CHANGEVOL|SND_CHANGEPITCH), 1.0, 100);
+							}
+
+							if (show_smoke) {
+								// emit purple smoke (still shows white smoke too but good enough for now)
+								GetEntPropVector(idx, Prop_Send, "m_vecOrigin", pos1);
+								ParticleShowSimple("doublejump_puff_alt", pos1);
 							}
 						}
 						else if (GetEntityFlags(idx) & FL_ONGROUND) {
