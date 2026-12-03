@@ -275,7 +275,7 @@ enum struct Player {
 	int drain_victim;
 	float drain_time;
 	float rage_meter;
-	int mmmph_use_tick;
+	int mmmph_use_frame;
 	float aiming_cond_time;
 	float weapon_switch_time;
 	bool deny_metal_collection;
@@ -2434,7 +2434,7 @@ public Action TF2_OnAddCond(int client, TFCond &condition, float &time, int &pro
 				condition == TFCond_CritMmmph &&
 				GetEntPropFloat(client, Prop_Send, "m_flRageMeter") == 100.0
 			) {
-				players[client].mmmph_use_tick = GetGameTickCount();
+				players[client].mmmph_use_frame = GetGameTickCount();
 
 				// Refill health on mmmph activation
 				int health_max = SDKCall(sdkcall_GetMaxHealth, client);
@@ -2446,21 +2446,22 @@ public Action TF2_OnAddCond(int client, TFCond &condition, float &time, int &pro
 			if (
 				GetItemVariant(Wep_Phlogistinator) < 3 &&
 				TF2_IsPlayerInCondition(client, TFCond_CritMmmph) &&
-				players[client].mmmph_use_tick == GetGameTickCount() &&
+				players[client].mmmph_use_frame == GetGameTickCount() &&
 				FloatAbs(2.6 - time) < 0.01
 			) {
-				// increase condition time to 3s, TF2 normally applies 2.6s
-				time = 3.0;
-
 				// replace invuln with old defense buff
 				if (condition == TFCond_UberchargedCanteen) {
 					condition = TFCond_DefenseBuffMmmph;
+
+					// increase condition time to 3s, TF2 normally applies 2.6s
+					time = 3.0;
+					return Plugin_Changed;
 				}
-				// replace knockback immunity
+				// remove knockback immunity
 				if (condition == TFCond_MegaHeal) {
-					condition = TFCond_InHealRadius;
+					players[client].mmmph_use_frame = 0;
+					return Plugin_Handled;
 				}
-				return Plugin_Changed;
 			}
 		}
 	}
