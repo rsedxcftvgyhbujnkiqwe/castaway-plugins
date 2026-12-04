@@ -251,7 +251,6 @@ enum struct Player {
 	bool received_help_notice;
 
 	// gameplay vars
-	float resupply_time;
 	int headshot_frame;
 	bool hit_by_headshot;
 	int projectile_touch_frame;
@@ -2017,18 +2016,9 @@ public void OnGameFrame() {
 					if (ItemIsEnabled(Wep_Zatoichi)) {
 						weapon = GetEntPropEnt(idx, Prop_Send, "m_hActiveWeapon");
 
-						if (weapon > 0) {
-							GetEntityClassname(weapon, class, sizeof(class));
-
-							if (
-								StrEqual(class, "tf_weapon_katana") &&
-								GetEntProp(idx, Prop_Send, "m_iKillCountSinceLastDeploy") == 0 &&
-								GetGameTime() >= GetEntPropFloat(idx, Prop_Send, "m_flFirstPrimaryAttack") &&
-								(GetGameTime() - players[idx].resupply_time) > 1.5
-							) {
-								// this cond is very convenient
-								TF2_AddCondition(idx, TFCond_RestrictToMelee, 0.100, 0);
-							}
+						if (weapon > 0 && CheckHonorbound(idx, weapon)) {
+							// this cond is very convenient
+							TF2_AddCondition(idx, TFCond_RestrictToMelee, 0.100, 0);
 						}
 					}
 				}
@@ -2075,7 +2065,6 @@ public void OnGameFrame() {
 public void OnClientConnected(int client) {
 	// reset these per player
 	//players[client].respawn = 0;
-	players[client].resupply_time = 0.0;
 	players[client].using_vaccinator_uber = false;
 	players[client].vaccinator_charge = 0.0;
 	players[client].vaccinator_charge_end = 0.0;
@@ -3150,7 +3139,7 @@ public void ApplyRevertsToItem(int entity) {
 		case 357: { if (ItemIsEnabled(Wep_Zatoichi)) {
 			TF2Attrib_SetByDefIndex(entity, 15, 1.0); // crit mod disabled
 			TF2Attrib_SetByDefIndex(entity, 220, 100.0); // restore health on kill
-			TF2Attrib_SetByDefIndex(entity, 226, 0.0); // honorbound
+			TF2Attrib_SetByDefIndex(entity, 226, -1.0); // honorbound
 			TF2Attrib_SetByDefIndex(entity, 781, 0.0); // is a sword
 		}}
 	}
@@ -3227,14 +3216,13 @@ public Action Event_OnPostInventoryApplication(Event event, const char[] name, b
 	int userid = GetEventInt(event, "userid");
 	int client = GetClientOfUserId(userid);
 
-	// keep track of resupply time
-	players[client].resupply_time = GetGameTime();
-
 	// apply pre-toughbreak weapon switch if cvar is enabled
-	if (cvar_pre_toughbreak_switch.BoolValue)
+	if (cvar_pre_toughbreak_switch.BoolValue) {
 		TF2Attrib_SetByDefIndex(client, 177, 1.34); // 34% longer weapon switch
-	else
+	}
+	else {
 		TF2Attrib_RemoveByDefIndex(client, 177);
+	}
 
 	float delay = cvar_weapon_cache_delay.FloatValue;
 	if (delay > 0.0) {
@@ -4082,8 +4070,8 @@ Action SDKHookCB_OnTakeDamage(
 	//float pos1[3];
 	//float pos2[3];
 	float charge;
-	float damage1;
-	int weapon1;
+	//float damage1;
+	//int weapon1;
 
 	// bool resist_damage = weapon <= 0 || TF2Attrib_HookValueInt(0, "mod_pierce_resists_absorbs", weapon) == 0;
 
@@ -4141,6 +4129,18 @@ Action SDKHookCB_OnTakeDamage(
 			) {
 				damage_type &= ~DMG_USEDISTANCEMOD;
 				return Plugin_Changed;
+			}
+		}
+
+		{
+			// cancel zatoichi honorbound self-damage (in case of a forced weapon switch)
+			if (
+				ItemIsEnabled(Wep_Zatoichi) &&
+				victim == attacker &&
+				damage == 50.0 &&
+				CheckHonorbound(victim)
+			) {
+				return Plugin_Handled;
 			}
 		}
 	}
@@ -4345,33 +4345,6 @@ Action SDKHookCB_OnTakeDamage(
 							case 1:
 								players[attacker].sleeper_piss_duration = 8.0;
 						}
-					}
-				}
-			}
-
-			{
-				// zatoichi duels
-
-				if (
-					ItemIsEnabled(Wep_Zatoichi) &&
-					StrEqual(class, "tf_weapon_katana")
-				) {
-					weapon1 = GetEntPropEnt(victim, Prop_Send, "m_hActiveWeapon");
-
-					if (weapon1 > 0) {
-						GetEntityClassname(weapon1, class, sizeof(class));
-
-						if (StrEqual(class, "tf_weapon_katana")) {
-							damage1 = (float(GetEntProp(victim, Prop_Send, "m_iHealth")) * 3.0);
-
-							if (damage1 > damage) {
-								damage = damage1;
-							}
-
-							damage_type |= DMG_DONT_COUNT_DAMAGE_TOWARDS_CRIT_RATE;
-							return Plugin_Changed;
-						}
-						return Plugin_Continue;
 					}
 				}
 			}
@@ -5894,6 +5867,14 @@ void SetShovelDamageBoost(int entity) {
 void SetShovelSpeedBoost(int entity) {
 	TF2Attrib_SetByDefIndex(entity, 115, 0.0); // mod shovel damage boost
 	TF2Attrib_SetByDefIndex(entity, 235, 2.0); // mod shovel speed boost
+}
+
+bool CheckHonorbound(int client, int weapon = -1) {
+	return (
+		GetEntProp(client, Prop_Send, "m_iKillCountSinceLastDeploy") == 0 &&
+		GetGameTime() >= GetEntPropFloat(client, Prop_Send, "m_flFirstPrimaryAttack") &&
+		TF2Attrib_HookValueInt(0, "honorbound", (weapon > 0) ? weapon : client) == -1
+	);
 }
 
 // next frame events
