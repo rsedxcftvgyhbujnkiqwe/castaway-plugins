@@ -365,8 +365,6 @@ DynamicHook dhook_CBaseObject_Command_Repair;
 DynamicHook dhook_CTFWeaponBase_WeaponReset;
 DynamicHook dhook_CTFPlayer_Event_KilledOther;
 DynamicHook dhook_CTFPlayer_TakeHealth;
-DynamicHook dhook_CBaseCombatWeapon_Deploy;
-DynamicHook dhook_CBaseCombatWeapon_Holster;
 DynamicHook dhook_CTFWeaponBase_GetSpeedMod;
 DynamicHook dhook_CTFGameRules_PlayerMayCapturePoint;
 DynamicHook dhook_CTFWeaponBaseGrenadeProj_InitGrenade;
@@ -1003,8 +1001,6 @@ public void OnPluginStart() {
 		dhook_CTFWeaponBase_WeaponReset = DynamicHook.FromConf(conf, "CTFWeaponBase::WeaponReset");
 		dhook_CTFPlayer_Event_KilledOther = DynamicHook.FromConf(conf, "CTFPlayer::Event_KilledOther");
 		dhook_CTFPlayer_TakeHealth = DynamicHook.FromConf(conf, "CTFPlayer::TakeHealth");
-		dhook_CBaseCombatWeapon_Deploy = DynamicHook.FromConf(conf, "CBaseCombatWeapon::Deploy");
-		dhook_CBaseCombatWeapon_Holster = DynamicHook.FromConf(conf, "CBaseCombatWeapon::Holster");
 		dhook_CTFWeaponBase_GetSpeedMod = DynamicHook.FromConf(conf, "CTFWeaponBase::GetSpeedMod");
 		dhook_CTFGameRules_PlayerMayCapturePoint = DynamicHook.FromConf(conf, "CTFGameRules::PlayerMayCapturePoint");
 		dhook_CTFWeaponBaseGrenadeProj_InitGrenade = DynamicHook.FromConf(conf, "CTFWeaponBaseGrenadeProj::InitGrenade");
@@ -1143,8 +1139,6 @@ public void OnPluginStart() {
 	VALIDATE_HANDLE(dhook_CTFWeaponBase_WeaponReset);
 	VALIDATE_HANDLE(dhook_CTFPlayer_Event_KilledOther);
 	VALIDATE_HANDLE(dhook_CTFPlayer_TakeHealth);
-	VALIDATE_HANDLE(dhook_CBaseCombatWeapon_Deploy);
-	VALIDATE_HANDLE(dhook_CBaseCombatWeapon_Holster);
 	VALIDATE_HANDLE(dhook_CTFWeaponBase_GetSpeedMod);
 	VALIDATE_HANDLE(dhook_CTFGameRules_PlayerMayCapturePoint);
 	VALIDATE_HANDLE(dhook_CTFWeaponBaseGrenadeProj_InitGrenade);
@@ -2098,6 +2092,7 @@ public void OnClientPutInServer(int client) {
 	SDKHook(client, SDKHook_OnTakeDamage, SDKHookCB_OnTakeDamage);
 	SDKHook(client, SDKHook_OnTakeDamageAlive, SDKHookCB_OnTakeDamageAlive);
 	SDKHook(client, SDKHook_OnTakeDamagePost, SDKHookCB_OnTakeDamagePost);
+	SDKHook(client, SDKHook_WeaponSwitch, SDKHookCB_WeaponSwitch);
 	SDKHook(client, SDKHook_WeaponSwitchPost, SDKHookCB_WeaponSwitchPost);
 	dhook_CTFPlayer_Event_KilledOther.HookEntity(Hook_Pre, client, DHookCallback_CTFPlayer_Event_KilledOther_Pre);
 	dhook_CTFPlayer_Event_KilledOther.HookEntity(Hook_Post, client, DHookCallback_CTFPlayer_Event_KilledOther_Post);
@@ -2185,8 +2180,6 @@ public void OnEntityCreated(int entity, const char[] class) {
 	}
 	else if (StrEqual(class, "tf_weapon_shovel")) {
 		dhook_CTFWeaponBaseMelee_GetMeleeDamage.HookEntity(Hook_Post, entity, DHookCallback_CTFWeaponBaseMelee_GetMeleeDamage_Post);
-		dhook_CBaseCombatWeapon_Deploy.HookEntity(Hook_Post, entity, DHookCallback_CTFShovel_Deploy_Post);
-		dhook_CBaseCombatWeapon_Holster.HookEntity(Hook_Post, entity, DHookCallback_CTFShovel_Holster_Post);
 		dhook_CTFWeaponBase_GetSpeedMod.HookEntity(Hook_Pre, entity, DHookCallback_CTFShovel_GetSpeedMod_Pre);
 		dhook_CTFWeaponBase_GetSpeedMod.HookEntity(Hook_Post, entity, DHookCallback_CTFShovel_GetSpeedMod_Post);
 	}
@@ -5084,21 +5077,51 @@ void SDKHookCB_OnTakeDamagePost(
 	}
 }
 
-void SDKHookCB_WeaponSwitchPost(int client, int weapon) {
+Action SDKHookCB_WeaponSwitch(int client, int weapon) {
+	char class[64];
+
+	int weapon_cur = GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon");
 	if (
-		GetItemVariant(Wep_Vaccinator) == 1 &&
-		IsValidEntity(weapon)
+		weapon_cur > MaxClients &&
+		weapon_cur != weapon
 	) {
-		// Give the Medic back the vaccinator bubble
+		GetEntityClassname(weapon_cur, class, sizeof(class));
 		if (
-			GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex") == 998 &&
+			ItemIsEnabled(Wep_Pickaxe) &&
+			StrEqual(class, "tf_weapon_shovel") &&
+			TF2Attrib_HookValueInt(SHOVEL_STANDARD, "set_weapon_mode", weapon_cur) == SHOVEL_DAMAGE_BOOST
+		) {
+			// Set speed boost when holstering. This should help with client prediction when deploying.
+			SetShovelSpeedBoost(weapon_cur);
+		}
+	}
+	return Plugin_Continue;
+}
+
+void SDKHookCB_WeaponSwitchPost(int client, int weapon) {
+	players[client].weapon_switch_time = GetGameTime();
+
+	char class[64];
+	if (IsValidEntity(weapon)) {
+		GetEntityClassname(weapon, class, sizeof(class));
+
+		if (
+			ItemIsEnabled(Wep_Pickaxe) &&
+			StrEqual(class, "tf_weapon_shovel") &&
+			TF2Attrib_HookValueInt(SHOVEL_STANDARD, "set_weapon_mode", weapon) == SHOVEL_SPEED_BOOST
+		) {
+			// Set damage boost after deploying
+			SetShovelDamageBoost(weapon);
+		}
+		else if (
+			GetItemVariant(Wep_Vaccinator) == 1 &&
+			StrEqual(class, "tf_weapon_medigun") &&
 			players[client].using_vaccinator_uber
 		) {
+			// Give the Medic back the vaccinator bubble
 			TF2_AddCondition(client, view_as<TFCond>(GetResistType(weapon) + TF_COND_RESIST_OFFSET), 2.0, client);
 		}
 	}
-
-	players[client].weapon_switch_time = GetGameTime();
 }
 
 public Action OnPlayerRunCmd(
@@ -7463,31 +7486,10 @@ MRESReturn DHookCallback_CTFPlayer_TakeHealth_Pre(int client, DHookReturn return
 	return MRES_Ignored;
 }
 
-MRESReturn DHookCallback_CTFShovel_Deploy_Post(int entity, DHookReturn returnValue) {
-	if (
-		ItemIsEnabled(Wep_Pickaxe) &&
-		TF2Attrib_HookValueInt(0, "set_weapon_mode", entity) == SHOVEL_SPEED_BOOST
-	) {
-		// Set damage boost after deploying
-		SetShovelDamageBoost(entity);
-	}
-	return MRES_Ignored;
-}
-MRESReturn DHookCallback_CTFShovel_Holster_Post(int entity, DHookReturn returnValue, DHookParam parameters) {
-	if (
-		ItemIsEnabled(Wep_Pickaxe) &&
-		TF2Attrib_HookValueInt(0, "set_weapon_mode", entity) == SHOVEL_DAMAGE_BOOST
-	) {
-		// Set speed boost after holstering. This should help with client prediction when deployed.
-		SetShovelSpeedBoost(entity);
-	}
-	return MRES_Ignored;
-}
-
 MRESReturn DHookCallback_CTFShovel_GetSpeedMod_Pre(int entity, DHookReturn returnValue) {
 	if (
 		ItemIsEnabled(Wep_Pickaxe) &&
-		TF2Attrib_HookValueInt(0, "set_weapon_mode", entity) == SHOVEL_DAMAGE_BOOST
+		TF2Attrib_HookValueInt(SHOVEL_STANDARD, "set_weapon_mode", entity) == SHOVEL_DAMAGE_BOOST
 	) {
 		SetShovelSpeedBoost(entity);
 	}
@@ -7496,7 +7498,7 @@ MRESReturn DHookCallback_CTFShovel_GetSpeedMod_Pre(int entity, DHookReturn retur
 MRESReturn DHookCallback_CTFShovel_GetSpeedMod_Post(int entity, DHookReturn returnValue) {
 	if (
 		ItemIsEnabled(Wep_Pickaxe) &&
-		TF2Attrib_HookValueInt(0, "set_weapon_mode", entity) == SHOVEL_SPEED_BOOST
+		TF2Attrib_HookValueInt(SHOVEL_STANDARD, "set_weapon_mode", entity) == SHOVEL_SPEED_BOOST
 	) {
 		SetShovelDamageBoost(entity);
 	}

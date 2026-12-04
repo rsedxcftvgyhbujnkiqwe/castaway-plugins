@@ -314,16 +314,6 @@
 				"windows"	"66"
 				"linux"		"67"
 			}
-			"CBaseCombatWeapon::Deploy"
-			{
-				"windows"	"262"
-				"linux"		"268"
-			}
-			"CBaseCombatWeapon::Holster"
-			{
-				"windows"	"263"
-				"linux"		"269"
-			}
 			"CTFWeaponBase::GetSpeedMod"
 			{
 				"windows"	"438"
@@ -675,27 +665,6 @@
 					"bitsDamageType"
 					{
 						"type"	"int"
-					}
-				}
-			}
-			"CBaseCombatWeapon::Deploy"
-			{
-				"offset"	"CBaseCombatWeapon::Deploy"
-				"hooktype"	"entity"
-				"this"		"entity"
-				"return"	"bool"
-			}
-			"CBaseCombatWeapon::Holster"
-			{
-				"offset"	"CBaseCombatWeapon::Holster"
-				"hooktype"	"entity"
-				"this"		"entity"
-				"return"	"bool"
-				"arguments"
-				{
-					"pSwitchingTo"
-					{
-						"type"	"cbaseentity"
 					}
 				}
 			}
