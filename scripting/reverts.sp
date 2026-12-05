@@ -4144,6 +4144,7 @@ Action SDKHookCB_OnTakeDamage(
 				ItemIsEnabled(Wep_Zatoichi) &&
 				victim == attacker &&
 				damage == 50.0 &&
+				damage_type == (DMG_CLUB | DMG_PREVENT_PHYSICS_FORCE) &&
 				CheckHonorbound(victim)
 			) {
 				return Plugin_Handled;
@@ -5636,7 +5637,7 @@ bool TraceEnumerator_ShortCircuit(int entity, any data) {
 	// Only consider players if damage should be dealt to them
 	bool is_player = (
 		entity >= 1 && entity <= MaxClients &&
-		IsPlayerAlive(entity) && damage > 0.0
+		damage > 0.0 && IsPlayerAlive(entity)
 	);
 
 	if (!is_player) {
