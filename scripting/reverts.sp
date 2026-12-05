@@ -102,7 +102,6 @@ int resistance_mapping[] =
 #define LOADOUT_POSITION_SECONDARY 1
 #define SENTRYGUN_ADD_SHELLS 40
 #define SENTRYGUN_MAX_SHELLS_1 150
-#define OBJ_ATTACHMENT_SAPPER 3
 #define TF_WEAPON_SNIPERRIFLE_CHARGE_PER_SEC 50.0
 #define TF_WEAPON_SNIPERRIFLE_DAMAGE_MAX 150.0
 #define FLIGHT_TIME_TO_MAX_STUN_OLD	1.0
@@ -252,7 +251,6 @@ enum struct Player {
 	bool received_help_notice;
 
 	// gameplay vars
-	float resupply_time;
 	int headshot_frame;
 	bool hit_by_headshot;
 	int projectile_touch_frame;
@@ -285,7 +283,6 @@ enum struct Player {
 	float vaccinator_charge_end;
 	int stun_frame;
 	int stun_inflictor;
-	int whip_frame;
 	int fireproof_frame;
 	int cannonball_frame;
 	int old_metal;
@@ -294,6 +291,7 @@ enum struct Player {
 	int feign_frame;
 	int no_effect_stun_frame;
 	int circuit_collected_entcount;
+	int minisentry_hit_frame;
 }
 
 enum struct Entity {
@@ -303,7 +301,6 @@ enum struct Entity {
 	int patient;
 	bool has_run_post;
 	float prev_charge;
-	bool construction_hit;
 	bool bolt_heal;
 }
 
@@ -344,7 +341,6 @@ Handle sdkcall_GetMaxHealth;
 Handle sdkcall_CBaseObject_GetReversesBuildingConstructionSpeed;
 Handle sdkcall_CTFWeaponBaseGun_GetProjectileDamage;
 Handle sdkcall_CTFWeaponBaseGun_GetWeaponSpread;
-Handle sdkcall_CWeaponMedigun_CanAttack;
 Handle sdkcall_CTFSniperRifle_SniperRifleChargeRateMod;
 Handle sdkcall_CTFWeaponBase_SecondaryAttack;
 
@@ -352,11 +348,10 @@ DynamicHook dhook_CTFWeaponBase_PrimaryAttack;
 DynamicHook dhook_CTFWeaponBase_SecondaryAttack;
 DynamicHook dhook_CTFWeaponBase_CanAttack;
 DynamicHook dhook_CTFBaseRocket_GetRadius;
-DynamicHook dhook_CAmmoPack_MyTouch;
-DynamicHook dhook_CObjectSentrygun_OnWrenchHit;
-DynamicHook dhook_CHealthKit_MyTouch;
+DynamicHook dhook_CTFPowerup_MyTouch;
+DynamicHook dhook_CBaseObject_OnWrenchHit;
 DynamicHook dhook_CTFSniperRifle_SniperRifleChargeRateMod;
-DynamicHook dhook_CObjectSentrygun_StartBuilding;
+DynamicHook dhook_CBaseObject_StartBuilding;
 DynamicHook dhook_CBaseObject_Construct;
 DynamicHook dhook_CTFMinigun_GetProjectileDamage;
 DynamicHook dhook_CTFMinigun_GetWeaponSpread;
@@ -366,13 +361,10 @@ DynamicHook dhook_CTFStunBall_ApplyBallImpactEffectOnVictim;
 DynamicHook dhook_CTFWeaponBaseGrenadeProj_GetEnemy;
 DynamicHook dhook_CTFWeaponBaseMelee_GetMeleeDamage;
 DynamicHook dhook_CTFProjectile_HealingBolt_ImpactTeamPlayer;
-DynamicHook dhook_CBaseObject_InputWrenchHit;
 DynamicHook dhook_CBaseObject_Command_Repair;
-DynamicHook dhook_CWeaponMedigun_WeaponReset;
+DynamicHook dhook_CTFWeaponBase_WeaponReset;
 DynamicHook dhook_CTFPlayer_Event_KilledOther;
 DynamicHook dhook_CTFPlayer_TakeHealth;
-DynamicHook dhook_CBaseCombatWeapon_Deploy;
-DynamicHook dhook_CBaseCombatWeapon_Holster;
 DynamicHook dhook_CTFWeaponBase_GetSpeedMod;
 DynamicHook dhook_CTFGameRules_PlayerMayCapturePoint;
 DynamicHook dhook_CTFWeaponBaseGrenadeProj_InitGrenade;
@@ -384,7 +376,6 @@ DynamicDetour dhook_CTFProjectile_Arrow_BuildingHealingArrow;
 DynamicDetour dhook_CTFPlayer_RegenThink;
 DynamicDetour dhook_CTFPlayer_GiveAmmo;
 DynamicDetour dhook_CTFLunchBox_DrainAmmo;
-DynamicDetour dhook_CTFPlayer_OnTauntSucceeded;
 DynamicDetour dhook_AI_CriteriaSet_AppendCriteria;
 DynamicDetour dhook_CBaseObject_OnConstructionHit;
 DynamicDetour dhook_CBaseObject_CreateAmmoPack;
@@ -397,7 +388,6 @@ DynamicDetour dhook_CTFPlayerShared_StunPlayer;
 DynamicDetour dhook_CTFPlayerShared_AddCond;
 DynamicDetour dhook_CTFPlayerShared_RemoveCond;
 DynamicDetour dhook_CTFPlayer_ApplyPunchImpulseX;
-DynamicDetour dhook_CTFWeaponBaseMelee_OnSwingHit;
 DynamicDetour dhook_CTFPlayer_ApplyPushFromDamage;
 DynamicDetour dhook_CTFPlayer_ApplyAbsVelocityImpulse;
 DynamicDetour dhook_CTFProjectile_EnergyRing_ShouldPenetrate;
@@ -446,7 +436,6 @@ int CTFPlayer_m_eEurekaTeleportTarget;
 
 // Offsets loaded from gamedata
 int CTFPlayer_m_flTauntNextStartTime;
-Address CGameTrace_m_pEnt;
 Address CTakeDamageInfo_m_hWeapon;
 Address CTakeDamageInfo_m_flDamage;
 Address CTakeDamageInfo_m_bitsDamageType;
@@ -989,11 +978,6 @@ public void OnPluginStart() {
 		sdkcall_CTFWeaponBaseGun_GetWeaponSpread = EndPrepSDKCall();
 
 		StartPrepSDKCall(SDKCall_Entity);
-		PrepSDKCall_SetFromConf(conf, SDKConf_Virtual, "CWeaponMedigun::CanAttack");
-		PrepSDKCall_SetReturnInfo(SDKType_Bool, SDKPass_Plain);
-		sdkcall_CWeaponMedigun_CanAttack = EndPrepSDKCall();
-
-		StartPrepSDKCall(SDKCall_Entity);
 		PrepSDKCall_SetFromConf(conf, SDKConf_Virtual, "CTFSniperRifle::SniperRifleChargeRateMod");
 		PrepSDKCall_SetReturnInfo(SDKType_Float, SDKPass_Plain);
 		sdkcall_CTFSniperRifle_SniperRifleChargeRateMod = EndPrepSDKCall();
@@ -1005,11 +989,10 @@ public void OnPluginStart() {
 		dhook_CTFWeaponBase_PrimaryAttack = DynamicHook.FromConf(conf, "CTFWeaponBase::PrimaryAttack");
 		dhook_CTFWeaponBase_SecondaryAttack = DynamicHook.FromConf(conf, "CTFWeaponBase::SecondaryAttack");
 		dhook_CTFBaseRocket_GetRadius = DynamicHook.FromConf(conf, "CTFBaseRocket::GetRadius");
-		dhook_CAmmoPack_MyTouch = DynamicHook.FromConf(conf, "CAmmoPack::MyTouch");
-		dhook_CObjectSentrygun_OnWrenchHit = DynamicHook.FromConf(conf, "CObjectSentrygun::OnWrenchHit");
-		dhook_CHealthKit_MyTouch = DynamicHook.FromConf(conf, "CHealthKit::MyTouch");
+		dhook_CTFPowerup_MyTouch = DynamicHook.FromConf(conf, "CTFPowerup::MyTouch");
+		dhook_CBaseObject_OnWrenchHit = DynamicHook.FromConf(conf, "CBaseObject::OnWrenchHit");
 		dhook_CTFSniperRifle_SniperRifleChargeRateMod = DynamicHook.FromConf(conf, "CTFSniperRifle::SniperRifleChargeRateMod");
-		dhook_CObjectSentrygun_StartBuilding = DynamicHook.FromConf(conf, "CObjectSentrygun::StartBuilding");
+		dhook_CBaseObject_StartBuilding = DynamicHook.FromConf(conf, "CBaseObject::StartBuilding");
 		dhook_CBaseObject_Construct = DynamicHook.FromConf(conf, "CBaseObject::Construct");
 		dhook_CTFMinigun_GetProjectileDamage = DynamicHook.FromConf(conf, "CTFMinigun::GetProjectileDamage");
 		dhook_CTFMinigun_GetWeaponSpread = DynamicHook.FromConf(conf, "CTFMinigun::GetWeaponSpread");
@@ -1019,13 +1002,10 @@ public void OnPluginStart() {
 		dhook_CTFWeaponBaseGrenadeProj_GetEnemy = DynamicHook.FromConf(conf, "CTFWeaponBaseGrenadeProj::GetEnemy");
 		dhook_CTFWeaponBaseMelee_GetMeleeDamage = DynamicHook.FromConf(conf, "CTFWeaponBaseMelee::GetMeleeDamage");
 		dhook_CTFProjectile_HealingBolt_ImpactTeamPlayer = DynamicHook.FromConf(conf, "CTFProjectile_HealingBolt::ImpactTeamPlayer");
-		dhook_CBaseObject_InputWrenchHit = DynamicHook.FromConf(conf, "CBaseObject::InputWrenchHit");
 		dhook_CBaseObject_Command_Repair = DynamicHook.FromConf(conf, "CBaseObject::Command_Repair");
-		dhook_CWeaponMedigun_WeaponReset = DynamicHook.FromConf(conf, "CWeaponMedigun::WeaponReset");
+		dhook_CTFWeaponBase_WeaponReset = DynamicHook.FromConf(conf, "CTFWeaponBase::WeaponReset");
 		dhook_CTFPlayer_Event_KilledOther = DynamicHook.FromConf(conf, "CTFPlayer::Event_KilledOther");
 		dhook_CTFPlayer_TakeHealth = DynamicHook.FromConf(conf, "CTFPlayer::TakeHealth");
-		dhook_CBaseCombatWeapon_Deploy = DynamicHook.FromConf(conf, "CBaseCombatWeapon::Deploy");
-		dhook_CBaseCombatWeapon_Holster = DynamicHook.FromConf(conf, "CBaseCombatWeapon::Holster");
 		dhook_CTFWeaponBase_GetSpeedMod = DynamicHook.FromConf(conf, "CTFWeaponBase::GetSpeedMod");
 		dhook_CTFGameRules_PlayerMayCapturePoint = DynamicHook.FromConf(conf, "CTFGameRules::PlayerMayCapturePoint");
 		dhook_CTFWeaponBaseGrenadeProj_InitGrenade = DynamicHook.FromConf(conf, "CTFWeaponBaseGrenadeProj::InitGrenade");
@@ -1038,7 +1018,6 @@ public void OnPluginStart() {
 		dhook_CTFPlayer_RegenThink = DynamicDetour.FromConf(conf, "CTFPlayer::RegenThink");
 		dhook_CTFPlayer_GiveAmmo = DynamicDetour.FromConf(conf, "CTFPlayer::GiveAmmo");
 		dhook_CTFLunchBox_DrainAmmo = DynamicDetour.FromConf(conf, "CTFLunchBox::DrainAmmo");
-		dhook_CTFPlayer_OnTauntSucceeded = DynamicDetour.FromConf(conf, "CTFPlayer::OnTauntSucceeded");
 		dhook_AI_CriteriaSet_AppendCriteria = DynamicDetour.FromConf(conf, "AI_CriteriaSet::AppendCriteria");
 		dhook_CBaseObject_OnConstructionHit = DynamicDetour.FromConf(conf, "CBaseObject::OnConstructionHit");
 		dhook_CBaseObject_CreateAmmoPack = DynamicDetour.FromConf(conf, "CBaseObject::CreateAmmoPack");
@@ -1051,7 +1030,6 @@ public void OnPluginStart() {
 		dhook_CTFPlayerShared_AddCond = DynamicDetour.FromConf(conf, "CTFPlayerShared::AddCond");
 		dhook_CTFPlayerShared_RemoveCond = DynamicDetour.FromConf(conf, "CTFPlayerShared::RemoveCond");
 		dhook_CTFPlayer_ApplyPunchImpulseX = DynamicDetour.FromConf(conf, "CTFPlayer::ApplyPunchImpulseX");
-		dhook_CTFWeaponBaseMelee_OnSwingHit = DynamicDetour.FromConf(conf, "CTFWeaponBaseMelee::OnSwingHit");
 		dhook_CTFPlayer_ApplyPushFromDamage = DynamicDetour.FromConf(conf, "CTFPlayer::ApplyPushFromDamage");
 		dhook_CTFPlayer_ApplyAbsVelocityImpulse = DynamicDetour.FromConf(conf, "CTFPlayer::ApplyAbsVelocityImpulse");
 		dhook_CTFProjectile_EnergyRing_ShouldPenetrate = DynamicDetour.FromConf(conf, "CTFProjectile_EnergyRing::ShouldPenetrate");
@@ -1059,14 +1037,12 @@ public void OnPluginStart() {
 		#define VALIDATE_OFFSET(%1) hook_fail |= ValidateOffset(#%1, %1)
 
 		CTFPlayer_m_flTauntNextStartTime = GameConfGetOffset(conf, "CTFPlayer.m_flTauntNextStartTime");
-		CGameTrace_m_pEnt = view_as<Address>(GameConfGetOffset(conf, "CGameTrace.m_pEnt"));
 		CTakeDamageInfo_m_hWeapon = view_as<Address>(GameConfGetOffset(conf, "CTakeDamageInfo.m_hWeapon"));
 		CTakeDamageInfo_m_flDamage = view_as<Address>(GameConfGetOffset(conf, "CTakeDamageInfo.m_flDamage"));
 		CTakeDamageInfo_m_bitsDamageType = view_as<Address>(GameConfGetOffset(conf, "CTakeDamageInfo.m_bitsDamageType"));
 		CTakeDamageInfo_m_iDamageCustom = view_as<Address>(GameConfGetOffset(conf, "CTakeDamageInfo.m_iDamageCustom"));
 
 		VALIDATE_OFFSET(CTFPlayer_m_flTauntNextStartTime);
-		VALIDATE_OFFSET(CGameTrace_m_pEnt);
 		VALIDATE_OFFSET(CTakeDamageInfo_m_hWeapon);
 		VALIDATE_OFFSET(CTakeDamageInfo_m_flDamage);
 		VALIDATE_OFFSET(CTakeDamageInfo_m_bitsDamageType);
@@ -1146,18 +1122,16 @@ public void OnPluginStart() {
 	VALIDATE_HANDLE(sdkcall_CBaseObject_GetReversesBuildingConstructionSpeed);
 	VALIDATE_HANDLE(sdkcall_CTFWeaponBaseGun_GetProjectileDamage);
 	VALIDATE_HANDLE(sdkcall_CTFWeaponBaseGun_GetWeaponSpread);
-	VALIDATE_HANDLE(sdkcall_CWeaponMedigun_CanAttack);
 	VALIDATE_HANDLE(sdkcall_CTFSniperRifle_SniperRifleChargeRateMod);
 	VALIDATE_HANDLE(sdkcall_CTFWeaponBase_SecondaryAttack);
 
 	VALIDATE_HANDLE(dhook_CTFWeaponBase_PrimaryAttack);
 	VALIDATE_HANDLE(dhook_CTFWeaponBase_SecondaryAttack);
 	VALIDATE_HANDLE(dhook_CTFBaseRocket_GetRadius);
-	VALIDATE_HANDLE(dhook_CAmmoPack_MyTouch);
-	VALIDATE_HANDLE(dhook_CObjectSentrygun_OnWrenchHit);
-	VALIDATE_HANDLE(dhook_CHealthKit_MyTouch);
+	VALIDATE_HANDLE(dhook_CTFPowerup_MyTouch);
+	VALIDATE_HANDLE(dhook_CBaseObject_OnWrenchHit);
 	VALIDATE_HANDLE(dhook_CTFSniperRifle_SniperRifleChargeRateMod);
-	VALIDATE_HANDLE(dhook_CObjectSentrygun_StartBuilding);
+	VALIDATE_HANDLE(dhook_CBaseObject_StartBuilding);
 	VALIDATE_HANDLE(dhook_CBaseObject_Construct);
 	VALIDATE_HANDLE(dhook_CTFMinigun_GetProjectileDamage);
 	VALIDATE_HANDLE(dhook_CTFMinigun_GetWeaponSpread);
@@ -1167,13 +1141,10 @@ public void OnPluginStart() {
 	VALIDATE_HANDLE(dhook_CTFWeaponBaseGrenadeProj_GetEnemy);
 	VALIDATE_HANDLE(dhook_CTFWeaponBaseMelee_GetMeleeDamage);
 	VALIDATE_HANDLE(dhook_CTFProjectile_HealingBolt_ImpactTeamPlayer);
-	VALIDATE_HANDLE(dhook_CBaseObject_InputWrenchHit);
 	VALIDATE_HANDLE(dhook_CBaseObject_Command_Repair);
-	VALIDATE_HANDLE(dhook_CWeaponMedigun_WeaponReset);
+	VALIDATE_HANDLE(dhook_CTFWeaponBase_WeaponReset);
 	VALIDATE_HANDLE(dhook_CTFPlayer_Event_KilledOther);
 	VALIDATE_HANDLE(dhook_CTFPlayer_TakeHealth);
-	VALIDATE_HANDLE(dhook_CBaseCombatWeapon_Deploy);
-	VALIDATE_HANDLE(dhook_CBaseCombatWeapon_Holster);
 	VALIDATE_HANDLE(dhook_CTFWeaponBase_GetSpeedMod);
 	VALIDATE_HANDLE(dhook_CTFGameRules_PlayerMayCapturePoint);
 	VALIDATE_HANDLE(dhook_CTFWeaponBaseGrenadeProj_InitGrenade);
@@ -1186,7 +1157,6 @@ public void OnPluginStart() {
 	VALIDATE_HANDLE(dhook_CTFPlayer_RegenThink);
 	VALIDATE_HANDLE(dhook_CTFPlayer_GiveAmmo);
 	VALIDATE_HANDLE(dhook_CTFLunchBox_DrainAmmo);
-	VALIDATE_HANDLE(dhook_CTFPlayer_OnTauntSucceeded);
 	VALIDATE_HANDLE(dhook_AI_CriteriaSet_AppendCriteria);
 	VALIDATE_HANDLE(dhook_CBaseObject_OnConstructionHit);
 	VALIDATE_HANDLE(dhook_CBaseObject_CreateAmmoPack);
@@ -1199,7 +1169,6 @@ public void OnPluginStart() {
 	VALIDATE_HANDLE(dhook_CTFPlayerShared_AddCond);
 	VALIDATE_HANDLE(dhook_CTFPlayerShared_RemoveCond);
 	VALIDATE_HANDLE(dhook_CTFPlayer_ApplyPunchImpulseX);
-	VALIDATE_HANDLE(dhook_CTFWeaponBaseMelee_OnSwingHit);
 	VALIDATE_HANDLE(dhook_CTFPlayer_ApplyPushFromDamage);
 	VALIDATE_HANDLE(dhook_CTFPlayer_ApplyAbsVelocityImpulse);
 	VALIDATE_HANDLE(dhook_CTFProjectile_EnergyRing_ShouldPenetrate);
@@ -1231,7 +1200,7 @@ public void OnPluginStart() {
 		LogError("Failed to load dhooks, sdkcalls or patches");
 	}
 
-	dhook_CTFPlayer_CanDisguise.Enable(Hook_Post, DHookCallback_CTFPlayer_CanDisguise_Post);
+	dhook_CTFPlayer_CanDisguise.Enable(Hook_Pre, DHookCallback_CTFPlayer_CanDisguise_Pre);
 	dhook_CTFPlayer_CalculateMaxSpeed.Enable(Hook_Post, DHookCallback_CTFPlayer_CalculateMaxSpeed_Post);
 	dhook_CTFPlayer_AddToSpyKnife.Enable(Hook_Pre, DHookCallback_CTFPlayer_AddToSpyKnife_Pre);
 	dhook_CTFProjectile_Arrow_BuildingHealingArrow.Enable(Hook_Pre, DHookCallback_CTFProjectile_Arrow_BuildingHealingArrow_Pre);
@@ -1240,7 +1209,6 @@ public void OnPluginStart() {
 	dhook_CTFPlayer_RegenThink.Enable(Hook_Post, DHookCallback_CTFPlayer_RegenThink_Post);
 	dhook_CTFPlayer_GiveAmmo.Enable(Hook_Pre, DHookCallback_CTFPlayer_GiveAmmo_Pre);
 	dhook_CTFLunchBox_DrainAmmo.Enable(Hook_Pre, DHookCallback_CTFLunchBox_DrainAmmo_Pre);
-	dhook_CTFPlayer_OnTauntSucceeded.Enable(Hook_Post, DHookCallback_CTFPlayer_OnTauntSucceeded_Post);
 	dhook_AI_CriteriaSet_AppendCriteria.Enable(Hook_Pre, DHookCallback_AI_CriteriaSet_AppendCriteria_Pre);
 	dhook_CBaseObject_OnConstructionHit.Enable(Hook_Pre, DHookCallback_CBaseObject_OnConstructionHit_Pre);
 	dhook_CBaseObject_CreateAmmoPack.Enable(Hook_Pre, DHookCallback_CBaseObject_CreateAmmoPack_Pre);
@@ -1254,7 +1222,6 @@ public void OnPluginStart() {
 	dhook_CTFPlayerShared_AddCond.Enable(Hook_Pre, DHookCallback_CTFPlayerShared_AddCond_Pre);
 	dhook_CTFPlayerShared_RemoveCond.Enable(Hook_Pre, DHookCallback_CTFPlayerShared_RemoveCond_Pre);
 	dhook_CTFPlayer_ApplyPunchImpulseX.Enable(Hook_Pre, DHookCallback_CTFPlayer_ApplyPunchImpulseX_Pre);
-	dhook_CTFWeaponBaseMelee_OnSwingHit.Enable(Hook_Pre, DHookCallback_CTFWeaponBaseMelee_OnSwingHit_Pre);
 	dhook_CTFPlayer_ApplyPushFromDamage.Enable(Hook_Pre, DHookCallback_CTFPlayer_ApplyPushFromDamage_Pre);
 	dhook_CTFPlayer_ApplyAbsVelocityImpulse.Enable(Hook_Pre, DHookCallback_CTFPlayer_ApplyAbsVelocityImpulse_Pre);
 	dhook_CTFProjectile_EnergyRing_ShouldPenetrate.Enable(Hook_Pre, DHookCallback_CTFProjectile_EnergyRing_ShouldPenetrate_Pre);
@@ -1581,30 +1548,36 @@ public void OnGameFrame() {
 
 						if (airdash_value > players[idx].scout_airdash_value) {
 							// airdash happened this frame
-
 							players[idx].scout_airdash_count++;
 
-							if (airdash_limit_new == 2) {
-								if (
-									GetItemVariant(Wep_Atomizer) == 0 ||
-									airdash_limit_new > airdash_limit_old
-								) {
-									// emit purple smoke (still shows white smoke too but good enough for now)
-									GetEntPropVector(idx, Prop_Send, "m_vecOrigin", pos1);
-									ParticleShowSimple("doublejump_puff_alt", pos1);
-								}
+							bool show_smoke = false;
+							if (
+								GetItemVariant(Wep_Atomizer) == 0 &&
+								airdash_limit_new == 2
+							) {
+								// show smoke on double jumps too
+								show_smoke = true;
 
+								// self-damage
 								if (players[idx].scout_airdash_count == 2) {
-									// atomizer global jump
-									if (GetItemVariant(Wep_Atomizer) == 0) {
-										SDKHooks_TakeDamage(idx, idx, idx, 10.0, (DMG_BULLET|DMG_PREVENT_PHYSICS_FORCE), -1, NULL_VECTOR, NULL_VECTOR);
-									}
-
-									if (airdash_limit_new > airdash_limit_old) {
-										// only play sound if the game doesn't play it
-										EmitSoundToAll("misc/banana_slip.wav", idx, SNDCHAN_AUTO, 30, (SND_CHANGEVOL|SND_CHANGEPITCH), 1.0, 100);
-									}
+									SDKHooks_TakeDamage(idx, idx, idx, 10.0, (DMG_BULLET|DMG_PREVENT_PHYSICS_FORCE), -1, NULL_VECTOR, NULL_VECTOR);
 								}
+							}
+
+							if (
+								players[idx].scout_airdash_count >= 2 &&
+								airdash_limit_new >= 2 &&
+								airdash_limit_new > airdash_limit_old
+							) {
+								// play effects if the game doesn't do it
+								show_smoke = true;
+								EmitSoundToAll("misc/banana_slip.wav", idx, SNDCHAN_AUTO, 30, (SND_CHANGEVOL|SND_CHANGEPITCH), 1.0, 100);
+							}
+
+							if (show_smoke) {
+								// emit purple smoke (still shows white smoke too but good enough for now)
+								GetEntPropVector(idx, Prop_Send, "m_vecOrigin", pos1);
+								ParticleShowSimple("doublejump_puff_alt", pos1);
 							}
 						}
 						else if (GetEntityFlags(idx) & FL_ONGROUND) {
@@ -1681,7 +1654,7 @@ public void OnGameFrame() {
 										// here the desired recharge time is 15 seconds, old time 10 seconds and constant is 1/3
 										// the nudge constant is the division by 3.0 below
 										// => 10 / ( 1 - 1/3 ) = 15
-										SetEntPropFloat(weapon, Prop_Send, "m_flEffectBarRegenTime", timer + GetTickInterval() / 3.0);
+										SetEntPropFloat(weapon, Prop_Send, "m_flEffectBarRegenTime", timer + GetGameFrameTime() / 3.0);
 									}
 								}
 							}
@@ -1701,7 +1674,7 @@ public void OnGameFrame() {
 					}
 
 					{
-						// sodapopper stuff
+						// sodapopper hype handling
 
 						if (ItemIsEnabled(Wep_SodaPopper)) {
 							weapon = GetEntPropEnt(idx, Prop_Send, "m_hActiveWeapon");
@@ -1709,11 +1682,7 @@ public void OnGameFrame() {
 							if (weapon > 0) {
 								GetEntityClassname(weapon, class, sizeof(class));
 
-								if (
-									players[idx].is_under_hype == false &&
-									StrEqual(class, "tf_weapon_soda_popper") &&
-									TF2_IsPlayerInCondition(idx, TFCond_CritHype) == false
-								) {
+								if (StrEqual(class, "tf_weapon_soda_popper")) {
 									if (
 										GetItemVariant(Wep_SodaPopper) == 1 &&
 										GetEntPropFloat(idx, Prop_Send, "m_flHypeMeter") >= 99.5
@@ -1722,53 +1691,48 @@ public void OnGameFrame() {
 									}
 
 									if (
-										weapon == GetEntPropEnt(idx, Prop_Send, "m_hActiveWeapon") &&
+										players[idx].is_under_hype == false &&
+										TF2_IsPlayerInCondition(idx, TFCond_CritHype) == false &&
 										GetEntProp(idx, Prop_Data, "m_nWaterLevel") <= 1 &&
 										GetEntityMoveType(idx) == MOVETYPE_WALK
 									) {
 										// add hype according to speed
+										hype = GetEntPropFloat(idx, Prop_Send, "m_flHypeMeter");
 
 										GetEntPropVector(idx, Prop_Data, "m_vecVelocity", pos1);
+										hype += GetVectorLength(pos1) * GetGameFrameTime() / cvar_ref_tf_scout_hype_mod.FloatValue;
 
-										hype = GetVectorLength(pos1);
-										hype = (hype * GetTickInterval());
-										hype = (hype / cvar_ref_tf_scout_hype_mod.FloatValue);
-										hype = (hype + GetEntPropFloat(idx, Prop_Send, "m_flHypeMeter"));
-										hype = (hype > 100.0 ? 100.0 : hype);
-
-										SetEntPropFloat(idx, Prop_Send, "m_flHypeMeter", hype);
+										SetEntPropFloat(idx, Prop_Send, "m_flHypeMeter", clamp(hype, 0.0, 100.0));
 									}
 								}
+							}
 
-								// hype meter drain
-								if (
-									GetItemVariant(Wep_SodaPopper) == 1 &&
-									players[idx].is_under_hype
-								) {
-									hype = GetEntPropFloat(idx, Prop_Send, "m_flHypeMeter");
+							// hype meter drain
+							if (
+								GetItemVariant(Wep_SodaPopper) == 1 &&
+								players[idx].is_under_hype
+							) {
+								hype = GetEntPropFloat(idx, Prop_Send, "m_flHypeMeter");
 
-									if (hype <= 0.0)
-									{
-										players[idx].is_under_hype = false;
+								if (hype <= 0.0) {
+									players[idx].is_under_hype = false;
+								}
+								else {
+									// Apply minicrit condition
+									bool has_lunchbox = player_weapons[idx][Wep_Bonk] || player_weapons[idx][Wep_CritCola];
+									TF2_AddCondition(idx, has_lunchbox ? TFCond_CritHype : TFCond_CritCola, 0.100, 0);
+
+									if (
+										TF2_IsPlayerInCondition(idx, TFCond_CritCola) &&
+										!has_lunchbox
+									) {
+										// allow mini-crit buff to last indefinitely
+										SetEntPropFloat(idx, Prop_Send, "m_flEnergyDrinkMeter", 100.0);
 									}
-									else
-									{
-										// Apply minicrit condition
-										bool has_lunchbox = player_weapons[idx][Wep_Bonk] || player_weapons[idx][Wep_CritCola];
-										TF2_AddCondition(idx, has_lunchbox ? TFCond_CritHype : TFCond_CritCola, 0.100, 0);
 
-										if (
-											TF2_IsPlayerInCondition(idx, TFCond_CritCola) &&
-											!has_lunchbox
-										) {
-											// allow mini-crit buff to last indefinitely
-											SetEntPropFloat(idx, Prop_Send, "m_flEnergyDrinkMeter", 100.0);
-										}
-
-										if (TF2_IsPlayerInCondition(idx, TFCond_CritHype) == false) {
-											hype -= GetTickInterval() * 0.75 * GetEntDataFloat(idx, CTFPlayerShared_m_fEnergyDrinkConsumeRate);
-											SetEntPropFloat(idx, Prop_Send, "m_flHypeMeter", floatMax(hype, 0.0));
-										}
+									if (TF2_IsPlayerInCondition(idx, TFCond_CritHype) == false) {
+										hype -= GetGameFrameTime() * 0.75 * GetEntDataFloat(idx, CTFPlayerShared_m_fEnergyDrinkConsumeRate);
+										SetEntPropFloat(idx, Prop_Send, "m_flHypeMeter", floatMax(hype, 0.0));
 									}
 								}
 							}
@@ -2059,18 +2023,9 @@ public void OnGameFrame() {
 					if (ItemIsEnabled(Wep_Zatoichi)) {
 						weapon = GetEntPropEnt(idx, Prop_Send, "m_hActiveWeapon");
 
-						if (weapon > 0) {
-							GetEntityClassname(weapon, class, sizeof(class));
-
-							if (
-								StrEqual(class, "tf_weapon_katana") &&
-								GetEntProp(idx, Prop_Send, "m_iKillCountSinceLastDeploy") == 0 &&
-								GetGameTime() >= GetEntPropFloat(idx, Prop_Send, "m_flFirstPrimaryAttack") &&
-								(GetGameTime() - players[idx].resupply_time) > 1.5
-							) {
-								// this cond is very convenient
-								TF2_AddCondition(idx, TFCond_RestrictToMelee, 0.100, 0);
-							}
+						if (weapon > 0 && CheckHonorbound(idx, weapon)) {
+							// this cond is very convenient
+							TF2_AddCondition(idx, TFCond_RestrictToMelee, 0.100, 0);
 						}
 					}
 				}
@@ -2117,7 +2072,6 @@ public void OnGameFrame() {
 public void OnClientConnected(int client) {
 	// reset these per player
 	//players[client].respawn = 0;
-	players[client].resupply_time = 0.0;
 	players[client].using_vaccinator_uber = false;
 	players[client].vaccinator_charge = 0.0;
 	players[client].vaccinator_charge_end = 0.0;
@@ -2134,6 +2088,7 @@ public void OnClientPutInServer(int client) {
 	SDKHook(client, SDKHook_OnTakeDamage, SDKHookCB_OnTakeDamage);
 	SDKHook(client, SDKHook_OnTakeDamageAlive, SDKHookCB_OnTakeDamageAlive);
 	SDKHook(client, SDKHook_OnTakeDamagePost, SDKHookCB_OnTakeDamagePost);
+	SDKHook(client, SDKHook_WeaponSwitch, SDKHookCB_WeaponSwitch);
 	SDKHook(client, SDKHook_WeaponSwitchPost, SDKHookCB_WeaponSwitchPost);
 	dhook_CTFPlayer_Event_KilledOther.HookEntity(Hook_Pre, client, DHookCallback_CTFPlayer_Event_KilledOther_Pre);
 	dhook_CTFPlayer_Event_KilledOther.HookEntity(Hook_Post, client, DHookCallback_CTFPlayer_Event_KilledOther_Post);
@@ -2152,18 +2107,11 @@ public void OnEntityCreated(int entity, const char[] class) {
 	entities[entity].patient = -1;
 	entities[entity].has_run_post = false;
 	entities[entity].prev_charge = 0.0;
-	entities[entity].construction_hit = false;
 	entities[entity].bolt_heal = false;
 
 	if (
-		(
-			StrStartsWith(class, "tf_weapon") ||
-			StrEqual(class, "saxxy") ||
-			(
-				StrStartsWith(class, "tf_wearable") &&
-				!StrEqual(class, "tf_wearable_vm")
-			)
-		) && HasEntProp(entity, Prop_Send, "m_iItemDefinitionIndex")
+		TF2Util_IsEntityWeapon(entity) ||
+		TF2Util_IsEntityWearable(entity) && !StrEqual(class, "tf_wearable_vm")
 	) {
 		SDKHook(entity, SDKHook_SpawnPost, SDKHookCB_SpawnPostWeapon);
 	}
@@ -2202,12 +2150,11 @@ public void OnEntityCreated(int entity, const char[] class) {
 		dhook_CBaseObject_Command_Repair.HookEntity(Hook_Pre, entity, DHookCallback_CBaseObject_Command_Repair_Pre);
 
 		if (StrEqual(class, "obj_sentrygun")) {
-			dhook_CObjectSentrygun_OnWrenchHit.HookEntity(Hook_Pre, entity, DHookCallback_CObjectSentrygun_OnWrenchHit_Pre);
-			dhook_CObjectSentrygun_OnWrenchHit.HookEntity(Hook_Post, entity, DHookCallback_CObjectSentrygun_OnWrenchHit_Post);
-			dhook_CObjectSentrygun_StartBuilding.HookEntity(Hook_Post, entity, DHookCallback_CObjectSentrygun_StartBuilding_Post);
-			dhook_CBaseObject_Construct.HookEntity(Hook_Pre, entity, DHookCallback_CBaseObject_Construct_Pre);
-			dhook_CBaseObject_Construct.HookEntity(Hook_Post, entity, DHookCallback_CBaseObject_Construct_Post);
-			dhook_CBaseObject_InputWrenchHit.HookEntity(Hook_Post, entity, DHookCallback_CBaseObject_InputWrenchHit_Post);
+			dhook_CBaseObject_OnWrenchHit.HookEntity(Hook_Pre, entity, DHookCallback_CObjectSentrygun_OnWrenchHit_Pre);
+			dhook_CBaseObject_OnWrenchHit.HookEntity(Hook_Post, entity, DHookCallback_CObjectSentrygun_OnWrenchHit_Post);
+			dhook_CBaseObject_StartBuilding.HookEntity(Hook_Post, entity, DHookCallback_CObjectSentrygun_StartBuilding_Post);
+			dhook_CBaseObject_Construct.HookEntity(Hook_Pre, entity, DHookCallback_CObjectSentrygun_Construct_Pre);
+			dhook_CBaseObject_Construct.HookEntity(Hook_Post, entity, DHookCallback_CObjectSentrygun_Construct_Post);
 		}
 	}
 	else if (StrEqual(class, "instanced_scripted_scene")) {
@@ -2225,8 +2172,6 @@ public void OnEntityCreated(int entity, const char[] class) {
 	}
 	else if (StrEqual(class, "tf_weapon_shovel")) {
 		dhook_CTFWeaponBaseMelee_GetMeleeDamage.HookEntity(Hook_Post, entity, DHookCallback_CTFWeaponBaseMelee_GetMeleeDamage_Post);
-		dhook_CBaseCombatWeapon_Deploy.HookEntity(Hook_Post, entity, DHookCallback_CTFShovel_Deploy_Post);
-		dhook_CBaseCombatWeapon_Holster.HookEntity(Hook_Post, entity, DHookCallback_CTFShovel_Holster_Post);
 		dhook_CTFWeaponBase_GetSpeedMod.HookEntity(Hook_Pre, entity, DHookCallback_CTFShovel_GetSpeedMod_Pre);
 		dhook_CTFWeaponBase_GetSpeedMod.HookEntity(Hook_Post, entity, DHookCallback_CTFShovel_GetSpeedMod_Post);
 	}
@@ -2247,8 +2192,8 @@ public void OnEntityCreated(int entity, const char[] class) {
 	else if (StrEqual(class, "tf_weapon_medigun")) {
 		dhook_CTFWeaponBase_SecondaryAttack.HookEntity(Hook_Pre, entity, DHookCallback_CTFWeaponBase_SecondaryAttack_Pre);
 		dhook_CBaseCombatWeapon_ItemPostFrame.HookEntity(Hook_Pre, entity, DHookCallback_CBaseCombatWeapon_ItemPostFrame_Pre);
-		dhook_CWeaponMedigun_WeaponReset.HookEntity(Hook_Pre, entity, DHookCallback_CWeaponMedigun_WeaponReset_Pre);
-		dhook_CWeaponMedigun_WeaponReset.HookEntity(Hook_Post, entity, DHookCallback_CWeaponMedigun_WeaponReset_Post);
+		dhook_CTFWeaponBase_WeaponReset.HookEntity(Hook_Pre, entity, DHookCallback_CWeaponMedigun_WeaponReset_Pre);
+		dhook_CTFWeaponBase_WeaponReset.HookEntity(Hook_Post, entity, DHookCallback_CWeaponMedigun_WeaponReset_Post);
 	}
 	else if (StrStartsWith(class, "tf_weapon_sniperrifle")) {
 		dhook_CBaseCombatWeapon_ItemPostFrame.HookEntity(Hook_Post, entity, DHookCallback_CBaseCombatWeapon_ItemPostFrame_Post);
@@ -2262,7 +2207,7 @@ public void OnEntityCreated(int entity, const char[] class) {
 		dhook_CTFRevolver_CanFireCriticalShot.HookEntity(Hook_Pre, entity, DHookCallback_CTFRevolver_CanFireCriticalShot_Pre);
 	}
 	else if (StrStartsWith(class, "item_ammopack")) {
-		dhook_CAmmoPack_MyTouch.HookEntity(Hook_Pre, entity, DHookCallback_CAmmoPack_MyTouch_Pre);
+		dhook_CTFPowerup_MyTouch.HookEntity(Hook_Pre, entity, DHookCallback_CAmmoPack_MyTouch_Pre);
 	}
 }
 
@@ -2378,7 +2323,7 @@ public void TF2_OnConditionRemoved(int client, TFCond condition) {
 	}
 }
 
-public Action TF2_OnAddCond(int client, TFCond &condition, float &time, int &provider) {
+Action OnAddCondition(int client, TFCond &condition, float &time, int &provider) {
 	{
 		// Old Dead Ringer feign
 		if (
@@ -2471,20 +2416,6 @@ public Action TF2_OnAddCond(int client, TFCond &condition, float &time, int &pro
 		}
 	}
 	{
-		// 3 seconds of speed buff for reverted whip
-		if (
-			ItemIsEnabled(Wep_Disciplinary) &&
-			players[client].whip_frame == GetGameTickCount() &&
-			condition == TFCond_SpeedBuffAlly &&
-			time == 2.0
-		) {
-			players[client].whip_frame = 0;
-
-			time = 3.0;
-			return Plugin_Changed;
-		}
-	}
-	{
 		// spycicle fire immune
 		if (
 			ItemIsEnabled(Wep_Spycicle) &&
@@ -2492,9 +2423,11 @@ public Action TF2_OnAddCond(int client, TFCond &condition, float &time, int &pro
 		) {
 			if (
 				condition == TFCond_FireImmune &&
-				time == 1.0
+				time == 1.0 &&
+				players[client].fireproof_frame != GetGameTickCount()
 			) {
 				players[client].fireproof_frame = GetGameTickCount();
+				return Plugin_Handled;
 			}
 
 			if (
@@ -2512,7 +2445,7 @@ public Action TF2_OnAddCond(int client, TFCond &condition, float &time, int &pro
 	return Plugin_Continue;
 }
 
-public Action TF2_OnRemoveCond(int client, TFCond &condition, float &timeleft, int &provider) {
+Action OnRemoveCondition(int client, TFCond &condition, float &timeleft, int &provider) {
 	{
 		// prevent debuff removal for shields
 		if (
@@ -2555,6 +2488,9 @@ void SDKHookCB_SpawnPostWeapon(int entity) {
 
 
 public void ApplyRevertsToItem(int entity) {
+	if (!HasEntProp(entity, Prop_Send, "m_iItemDefinitionIndex"))
+		return;
+
 	int index = GetEntProp(entity, Prop_Send, "m_iItemDefinitionIndex");
 	char class[64];
 	GetEntityClassname(entity, class, sizeof(class));
@@ -3116,10 +3052,17 @@ public void ApplyRevertsToItem(int entity) {
 				}
 			}
 		}
-		case 649: { if (ItemIsEnabled(Wep_Spycicle)) {
-			TF2Attrib_SetByDefIndex(entity, 156, 1.0); // silent killer
-			TF2Attrib_SetByDefIndex(entity, 361, 2.0); // become fireproof on hit by fire
-		}}
+		case 649: {
+			// common
+			if (ItemIsEnabled(Wep_Spycicle)) {
+				TF2Attrib_SetByDefIndex(entity, 156, 1.0); // silent killer
+				TF2Attrib_SetByDefIndex(entity, 361, 2.0); // become fireproof on hit by fire
+			}
+			// specific
+			if (GetItemVariant(Wep_Spycicle) == 1) {
+				TF2Attrib_SetByDefIndex(entity, 551, 1.0); // special taunt
+			}
+		}
 		case 265: { switch (GetItemVariant(Wep_StickyJumper)) {
 			case 0: { // StkJumper_Pre2013 (Pyromania Update version)
 				TF2Attrib_SetByDefIndex(entity, 89, 0.0); // max pipebombs decreased
@@ -3202,7 +3145,7 @@ public void ApplyRevertsToItem(int entity) {
 		case 357: { if (ItemIsEnabled(Wep_Zatoichi)) {
 			TF2Attrib_SetByDefIndex(entity, 15, 1.0); // crit mod disabled
 			TF2Attrib_SetByDefIndex(entity, 220, 100.0); // restore health on kill
-			TF2Attrib_SetByDefIndex(entity, 226, 0.0); // honorbound
+			TF2Attrib_SetByDefIndex(entity, 226, -1.0); // honorbound
 			TF2Attrib_SetByDefIndex(entity, 781, 0.0); // is a sword
 		}}
 	}
@@ -3279,14 +3222,13 @@ public Action Event_OnPostInventoryApplication(Event event, const char[] name, b
 	int userid = GetEventInt(event, "userid");
 	int client = GetClientOfUserId(userid);
 
-	// keep track of resupply time
-	players[client].resupply_time = GetGameTime();
-
 	// apply pre-toughbreak weapon switch if cvar is enabled
-	if (cvar_pre_toughbreak_switch.BoolValue)
+	if (cvar_pre_toughbreak_switch.BoolValue) {
 		TF2Attrib_SetByDefIndex(client, 177, 1.34); // 34% longer weapon switch
-	else
+	}
+	else {
 		TF2Attrib_RemoveByDefIndex(client, 177);
+	}
 
 	float delay = cvar_weapon_cache_delay.FloatValue;
 	if (delay > 0.0) {
@@ -3840,7 +3782,7 @@ void CacheWeapons(int client, bool spawn_event = false) {
 public Action Event_OnObjectDestroyed(Event event, const char[] name, bool dontBroadcast) {
 	if (
 		ItemIsEnabled(Feat_Sentry) &&
-		event.GetInt("objecttype") == OBJ_ATTACHMENT_SAPPER
+		event.GetInt("objecttype") == view_as<int>(TFObject_Sapper)
 	) {
 		int sapper = event.GetInt("index");
 		if (sapper > 0) {
@@ -3860,6 +3802,7 @@ Action OnSoundNormal(
 	int clients[MAXPLAYERS], int& clients_num, char sample[PLATFORM_MAX_PATH], int& entity, int& channel,
 	float& volume, int& level, int& pitch, int& flags, char soundentry[PLATFORM_MAX_PATH], int& seed
 ) {
+	char path[64];
 	if (
 		entity >= 1 && entity <= MaxClients &&
 		IsClientInGame(entity)
@@ -3903,8 +3846,20 @@ Action OnSoundNormal(
 			TF2_IsPlayerInCondition(entity, TFCond_Charging) &&
 			GetEntPropFloat(entity, Prop_Send, "m_flChargeMeter") > 40.0
 		) {
-			char path[64];
 			Format(path, sizeof(path), "weapons/demo_charge_hit_flesh%d.wav", GetRandomInt(1, 3));
+			strcopy(sample, PLATFORM_MAX_PATH, path);
+			return Plugin_Changed;
+		}
+
+		// play the ding sound when hitting minisentries
+		if (
+			ItemIsEnabled(Wep_Gunslinger) &&
+			StrStartsWith(sample, "weapons/wrench_hit_build_success") &&
+			players[entity].minisentry_hit_frame == GetGameTickCount()
+		) {
+			players[entity].minisentry_hit_frame = 0;
+
+			Format(path, sizeof(path), "weapons/wrench_hit_build_fail.wav");
 			strcopy(sample, PLATFORM_MAX_PATH, path);
 			return Plugin_Changed;
 		}
@@ -3971,13 +3926,11 @@ void SDKHookCB_SpawnPost(int entity) {
 		}
 	}
 	else if (StrEqual(class, "instanced_scripted_scene")) {
-		GetEntPropString(entity, Prop_Data, "m_iszSceneFile", scene, sizeof(scene));
 		owner = GetEntPropEnt(entity, Prop_Data, "m_hOwner");
 
-		if (
-			owner >= 1 &&
-			owner <= MaxClients
-		) {
+		if (owner >= 1 && owner <= MaxClients) {
+			GetEntPropString(entity, Prop_Data, "m_iszSceneFile", scene, sizeof(scene));
+
 			if (
 				GetItemVariant(Wep_Amputator) == 1 &&
 				StrEqual(scene, "scenes/player/medic/low/taunt03.vcd")
@@ -3991,6 +3944,15 @@ void SDKHookCB_SpawnPost(int entity) {
 						players[owner].medic_amputator_current_uber = GetEntPropFloat(weapon, Prop_Send, "m_flChargeLevel");
 					}
 				}
+			}
+			else if (
+				ItemIsEnabled(Wep_Huntsman) &&
+				StrEqual(scene, "scenes/player/sniper/low/taunt04.vcd")
+			) {
+				DataPack pack = new DataPack();
+				pack.WriteCell(GetClientUserId(owner));
+				pack.WriteFloat(GetGameTime());
+				RequestFrame(SetNextTauntStartTime, pack);
 			}
 		}
 	}
@@ -4069,16 +4031,37 @@ Action SDKHookCB_TraceAttack(
 		victim >= 1 && victim <= MaxClients &&
 		attacker >= 1 && attacker <= MaxClients
 	) {
-		if (hitgroup == 1) {
-			if (
+		if (
+			hitgroup == 1 &&
+			(
 				damage_type & DMG_USE_HITLOCATIONS != 0 ||
 				TF2_GetPlayerClass(attacker) == TFClass_Sniper
-			) {
-				players[attacker].headshot_frame = GetGameTickCount();
-				players[victim].hit_by_headshot = true;
-			}
+			)
+		) {
+			players[attacker].headshot_frame = GetGameTickCount();
+			players[victim].hit_by_headshot = true;
 		} else {
 			players[victim].hit_by_headshot = false;
+		}
+
+		// This runs after the game has applied its own speed boost
+		// Doesn't matter here as we apply a longer buff and condition timers don't stack
+		if (
+			ItemIsEnabled(Wep_Disciplinary) &&
+			(
+				AreEntitiesOnSameTeam(attacker, victim) ||
+				IsSpyDisguisedAsFriendly(attacker, victim)
+			)
+		) {
+			int weapon = GetEntPropEnt(attacker, Prop_Send, "m_hActiveWeapon");
+			if (
+				weapon > 0 &&
+				weapon == GetPlayerWeaponSlot(attacker, TFWeaponSlot_Melee) &&
+				TF2Attrib_HookValueInt(0, "speed_buff_ally", weapon) > 0
+			) {
+				// Only apply to target as the attacker already has the boost
+				TF2_AddCondition(victim, TFCond_SpeedBuffAlly, 3.0);
+			}
 		}
 	}
 
@@ -4093,23 +4076,12 @@ Action SDKHookCB_OnTakeDamage(
 	//float pos1[3];
 	//float pos2[3];
 	float charge;
-	float damage1;
-	int weapon1;
+	//float damage1;
+	//int weapon1;
 
-	// bool resist_damage = false;
-	// if (weapon > 0) {
-	// 	// Don't resist if weapon pierces resists (vanilla Enforcer)
-	// 	if (TF2Attrib_HookValueInt(0, "mod_pierce_resists_absorbs", weapon) == 0) {
-	// 		resist_damage = true;
-	// 	}
-	// } else {
-	// 	resist_damage = true;
-	// }
+	// bool resist_damage = weapon <= 0 || TF2Attrib_HookValueInt(0, "mod_pierce_resists_absorbs", weapon) == 0;
 
-	if (
-		victim >= 1 &&
-		victim <= MaxClients
-	) {
+	if (victim >= 1 && victim <= MaxClients) {
 		// damage from any source
 
 		{
@@ -4163,6 +4135,19 @@ Action SDKHookCB_OnTakeDamage(
 			) {
 				damage_type &= ~DMG_USEDISTANCEMOD;
 				return Plugin_Changed;
+			}
+		}
+
+		{
+			// cancel zatoichi honorbound self-damage (in case of a forced weapon switch)
+			if (
+				ItemIsEnabled(Wep_Zatoichi) &&
+				victim == attacker &&
+				damage == 50.0 &&
+				damage_type == (DMG_CLUB | DMG_PREVENT_PHYSICS_FORCE) &&
+				CheckHonorbound(victim)
+			) {
+				return Plugin_Handled;
 			}
 		}
 	}
@@ -4367,33 +4352,6 @@ Action SDKHookCB_OnTakeDamage(
 							case 1:
 								players[attacker].sleeper_piss_duration = 8.0;
 						}
-					}
-				}
-			}
-
-			{
-				// zatoichi duels
-
-				if (
-					ItemIsEnabled(Wep_Zatoichi) &&
-					StrEqual(class, "tf_weapon_katana")
-				) {
-					weapon1 = GetEntPropEnt(victim, Prop_Send, "m_hActiveWeapon");
-
-					if (weapon1 > 0) {
-						GetEntityClassname(weapon1, class, sizeof(class));
-
-						if (StrEqual(class, "tf_weapon_katana")) {
-							damage1 = (float(GetEntProp(victim, Prop_Send, "m_iHealth")) * 3.0);
-
-							if (damage1 > damage) {
-								damage = damage1;
-							}
-
-							damage_type |= DMG_DONT_COUNT_DAMAGE_TOWARDS_CRIT_RATE;
-							return Plugin_Changed;
-						}
-						return Plugin_Continue;
 					}
 				}
 			}
@@ -4632,15 +4590,7 @@ Action SDKHookCB_OnTakeDamageAlive(
 	int healer;
 	float rage;
 
-	bool resist_damage = false;
-	if (weapon > 0) {
-		// Don't resist if weapon pierces resists (vanilla Enforcer)
-		if (TF2Attrib_HookValueInt(0, "mod_pierce_resists_absorbs", weapon) == 0) {
-			resist_damage = true;
-		}
-	} else {
-		resist_damage = true;
-	}
+	bool resist_damage = weapon <= 0 || TF2Attrib_HookValueInt(0, "mod_pierce_resists_absorbs", weapon) == 0;
 
 	if (
 		victim >= 1 &&
@@ -5107,21 +5057,51 @@ void SDKHookCB_OnTakeDamagePost(
 	}
 }
 
-void SDKHookCB_WeaponSwitchPost(int client, int weapon) {
+Action SDKHookCB_WeaponSwitch(int client, int weapon) {
+	char class[64];
+
+	int weapon_cur = GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon");
 	if (
-		GetItemVariant(Wep_Vaccinator) == 1 &&
-		IsValidEntity(weapon)
+		weapon_cur > MaxClients &&
+		weapon_cur != weapon
 	) {
-		// Give the Medic back the vaccinator bubble
+		GetEntityClassname(weapon_cur, class, sizeof(class));
 		if (
-			GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex") == 998 &&
+			ItemIsEnabled(Wep_Pickaxe) &&
+			StrEqual(class, "tf_weapon_shovel") &&
+			TF2Attrib_HookValueInt(SHOVEL_STANDARD, "set_weapon_mode", weapon_cur) == SHOVEL_DAMAGE_BOOST
+		) {
+			// Set speed boost when holstering. This should help with client prediction when deploying.
+			SetShovelSpeedBoost(weapon_cur);
+		}
+	}
+	return Plugin_Continue;
+}
+
+void SDKHookCB_WeaponSwitchPost(int client, int weapon) {
+	players[client].weapon_switch_time = GetGameTime();
+
+	char class[64];
+	if (IsValidEntity(weapon)) {
+		GetEntityClassname(weapon, class, sizeof(class));
+
+		if (
+			ItemIsEnabled(Wep_Pickaxe) &&
+			StrEqual(class, "tf_weapon_shovel") &&
+			TF2Attrib_HookValueInt(SHOVEL_STANDARD, "set_weapon_mode", weapon) == SHOVEL_SPEED_BOOST
+		) {
+			// Set damage boost after deploying
+			SetShovelDamageBoost(weapon);
+		}
+		else if (
+			GetItemVariant(Wep_Vaccinator) == 1 &&
+			StrEqual(class, "tf_weapon_medigun") &&
 			players[client].using_vaccinator_uber
 		) {
+			// Give the Medic back the vaccinator bubble
 			TF2_AddCondition(client, view_as<TFCond>(GetResistType(weapon) + TF_COND_RESIST_OFFSET), 2.0, client);
 		}
 	}
-
-	players[client].weapon_switch_time = GetGameTime();
 }
 
 public Action OnPlayerRunCmd(
@@ -5657,7 +5637,7 @@ bool TraceEnumerator_ShortCircuit(int entity, any data) {
 	// Only consider players if damage should be dealt to them
 	bool is_player = (
 		entity >= 1 && entity <= MaxClients &&
-		IsPlayerAlive(entity) && damage > 0.0
+		damage > 0.0 && IsPlayerAlive(entity)
 	);
 
 	if (!is_player) {
@@ -5896,6 +5876,14 @@ void SetShovelSpeedBoost(int entity) {
 	TF2Attrib_SetByDefIndex(entity, 235, 2.0); // mod shovel speed boost
 }
 
+bool CheckHonorbound(int client, int weapon = -1) {
+	return (
+		GetEntProp(client, Prop_Send, "m_iKillCountSinceLastDeploy") == 0 &&
+		GetGameTime() >= GetEntPropFloat(client, Prop_Send, "m_flFirstPrimaryAttack") &&
+		TF2Attrib_HookValueInt(0, "honorbound", (weapon > 0) ? weapon : client) == -1
+	);
+}
+
 // next frame events
 
 void SetMeleeCrit(int userid) {
@@ -5918,6 +5906,20 @@ void SetDemoChargeMeter(DataPack pack) {
 		return;
 
 	SetEntPropFloat(client, Prop_Send, "m_flChargeMeter", clamp(charge, 0.0, 100.0));
+}
+
+void SetNextTauntStartTime(DataPack pack) {
+	pack.Reset();
+
+	int client = GetClientOfUserId(pack.ReadCell());
+	float time = pack.ReadFloat();
+
+	delete pack;
+
+	if (!IsClientInGame(client))
+		return;
+
+	SetEntDataFloat(client, CTFPlayer_m_flTauntNextStartTime, time, true);
 }
 
 // dynamic hooks and detours
@@ -6043,7 +6045,7 @@ MRESReturn DHookCallback_CTFWeaponBase_SecondaryAttack_Pre(int entity) {
 				return MRES_Supercede;
 			else if (
 				GetEntPropFloat(entity, Prop_Send, "m_flChargeLevel") >= 0.25 &&
-				SDKCall(sdkcall_CWeaponMedigun_CanAttack, entity)
+				TF2Util_CanWeaponAttack(entity)
 			) {
 				players[owner].using_vaccinator_uber = true;
 				players[owner].vaccinator_charge = float(RoundToFloor(GetEntPropFloat(entity, Prop_Send, "m_flChargeLevel") * 4.0)) * 0.25;
@@ -6073,7 +6075,7 @@ MRESReturn DHookCallback_CTFWeaponBase_SecondaryAttack_Post(int entity) {
 				GetItemVariant(Wep_BuffaloSteak) >= 1 && player_weapons[owner][Wep_BuffaloSteak]
 			)
 		) {
-			dhook_CHealthKit_MyTouch.HookEntity(Hook_Pre, lunchbox, DHookCallback_CHealthKit_MyTouch_Pre);
+			dhook_CTFPowerup_MyTouch.HookEntity(Hook_Pre, lunchbox, DHookCallback_CHealthKit_MyTouch_Pre);
 		}
 	}
 	return MRES_Ignored;
@@ -6101,23 +6103,6 @@ MRESReturn DHookCallback_CTFLunchBox_DrainAmmo_Pre(int entity) {
 	return MRES_Ignored;
 }
 
-MRESReturn DHookCallback_CTFPlayer_OnTauntSucceeded_Post(int entity, DHookParam parameters) {
-	char pszSceneName[PLATFORM_MAX_PATH];
-	parameters.GetString(1, pszSceneName, sizeof(pszSceneName));
-	int iTauntIndex = parameters.Get(2);
-
-	if (
-		ItemIsEnabled(Wep_Huntsman) &&
-		TF2_GetPlayerClass(entity) == TFClass_Sniper &&
-		StrEqual(pszSceneName, "scenes/player/sniper/low/taunt04.vcd") &&
-		iTauntIndex == 0 // See tf_shareddefs.h for enum. 0 is TAUNT_BASE_WEAPON.
-	) {
-		// Set the players m_flTauntNextStartTime to CurrentTime.
-		SetEntDataFloat(entity, CTFPlayer_m_flTauntNextStartTime, GetGameTime(), true);
-	}
-	return MRES_Ignored;
-}
-
 MRESReturn DHookCallback_CTFBaseRocket_GetRadius_Post(int entity, DHookReturn returnValue) {
 	int owner = GetEntityOwner(entity);
 	if (
@@ -6133,12 +6118,7 @@ MRESReturn DHookCallback_CTFBaseRocket_GetRadius_Post(int entity, DHookReturn re
 }
 
 MRESReturn DHookCallback_CTFPlayer_CalculateMaxSpeed_Post(int client, DHookReturn returnValue) {
-	if (
-		client >= 1 &&
-		client <= MaxClients &&
-		IsValidEntity(client) &&
-		IsClientInGame(client)
-	) {
+	if (IsClientInGame(client) && IsPlayerAlive(client)) {
 		float multiplier = 1.0;
 
 		// Pre-April 2010 Sandman has no base movement penalty
@@ -6217,55 +6197,22 @@ MRESReturn DHookCallback_CTFPlayer_CalculateMaxSpeed_Post(int client, DHookRetur
 	return MRES_Ignored;
 }
 
-MRESReturn DHookCallback_CTFPlayer_CanDisguise_Post(int entity, DHookReturn returnValue) {
+MRESReturn DHookCallback_CTFPlayer_CanDisguise_Pre(int client, DHookReturn returnValue) {
 	if (
-		IsPlayerAlive(entity) &&
-		TF2_GetPlayerClass(entity) == TFClass_Spy &&
-		(GetGameTime() - players[entity].backstab_time) > 0.0 &&
-		(GetGameTime() - players[entity].backstab_time) < 0.5 &&
-		ItemIsEnabled(Wep_EternalReward)
+		ItemIsEnabled(Wep_EternalReward) &&
+		IsClientInGame(client) && IsPlayerAlive(client) &&
+		TF2_GetPlayerClass(client) == TFClass_Spy
 	) {
-		// CanDisguise() is being called from the eternal reward's DisguiseOnKill()
-		// so we have to overwrite the result, otherwise the "cannot disguise" attrib will block it
-
-		bool value = true;
-
-		char class[64];
-
-		int flag = GetEntPropEnt(entity, Prop_Send, "m_hItem");
-
-		if (flag > 0) {
-			GetEntityClassname(flag, class, sizeof(class));
-
-			if (
-				StrEqual(class, "item_teamflag") &&
-				GetEntProp(flag, Prop_Send, "m_nType") != TF_FLAGTYPE_PLAYER_DESTRUCTION
-			) {
-				value = false;
-			}
+		// The "cannot disguise" attribute blocks disguising as backstab victim
+		// In Mann vs Machine the time window is longer because backstabs drop your disguise first
+		if (
+			(GetGameTime() - players[client].backstab_time) < (playing_mvm ? 2.0 : 0.5) &&
+			TF2Attrib_HookValueInt(0, "set_cannot_disguise", client) == 1
+		) {
+			// Temporarily cancel out the attribute so backstab disguises work
+			TF2Attrib_AddCustomPlayerAttribute(client, "cannot disguise", -1.0, 0.001);
 		}
-
-		if (GetEntProp(entity, Prop_Send, "m_bHasPasstimeBall")) {
-			value = false;
-		}
-
-		int weapon = GetPlayerWeaponSlot(entity, TFWeaponSlot_Grenade); // wtf valve?
-
-		if (weapon > 0) {
-			GetEntityClassname(weapon, class, sizeof(class));
-
-			if (StrEqual(class, "tf_weapon_pda_spy") == false) {
-				value = false;
-			}
-		} else {
-			value = false;
-		}
-
-		returnValue.Value = value;
-
-		return MRES_Override;
 	}
-
 	return MRES_Ignored;
 }
 
@@ -6296,20 +6243,13 @@ MRESReturn DHookCallback_CTFProjectile_Arrow_BuildingHealingArrow_Pre(int entity
 	if (IsValidEntity(building)) {
 		entities[building].bolt_heal = false;
 
-		if (HasEntProp(building, Prop_Send, "m_nShieldLevel")) {
-			if (ItemIsEnabled(Wep_Wrangler)) {
-				// Fake the sentry being unshielded to allow for maximum healing potential.
-				entities[building].old_shield = GetEntProp(building, Prop_Send, "m_nShieldLevel");
-				SetEntProp(building, Prop_Send, "m_nShieldLevel", SHIELD_NONE);
-			}
-
-			if (
-				ItemIsEnabled(Wep_Gunslinger) &&
-				GetEntProp(building, Prop_Send, "m_bMiniBuilding")
-			) {
-				// Do not allow healing on mini sentries.
-				return MRES_Supercede;
-			}
+		if (
+			ItemIsEnabled(Wep_Wrangler) &&
+			HasEntProp(building, Prop_Send, "m_nShieldLevel")
+		) {
+			// Fake unshielded state to allow full healing
+			entities[building].old_shield = GetEntProp(building, Prop_Send, "m_nShieldLevel");
+			SetEntProp(building, Prop_Send, "m_nShieldLevel", SHIELD_NONE);
 		}
 
 		int attacker = GetEntityOwner(entity);
@@ -6319,29 +6259,41 @@ MRESReturn DHookCallback_CTFProjectile_Arrow_BuildingHealingArrow_Pre(int entity
 		) {
 			players[attacker].old_metal = -1;
 
-			if (TF2Attrib_HookValueFloat(0.0, "arrow_heals_buildings", attacker) > 0.0) {
+			if (TF2Attrib_HookValueInt(0, "arrow_heals_buildings", attacker) > 0) {
 				entities[building].bolt_heal = true;
 
-				// Fake the metal count to allow for free healing.
+				// Fake the metal count to allow for free healing
 				players[attacker].old_metal = GetEntProp(attacker, Prop_Data, "m_iAmmo", 4, TF_AMMO_METAL);
 				SetEntProp(attacker, Prop_Data, "m_iAmmo", 200, 4, TF_AMMO_METAL);
 			}
 		}
 	}
-
 	return MRES_Ignored;
 }
 
 MRESReturn DHookCallback_CBaseObject_Command_Repair_Pre(int entity, DHookReturn returnValue, DHookParam parameters) {
-	if (ItemIsEnabled(Wep_RescueRanger) && entities[entity].bolt_heal) {
+	MRESReturn ret = MRES_Ignored;
+	if (
+		ItemIsEnabled(Wep_RescueRanger) &&
+		entities[entity].bolt_heal
+	) {
 		entities[entity].bolt_heal = false;
 
 		// Set health-to-metal ratio to 1 such that the heal amount is not a multiple of 4 and can be any integer.
 		// Note that teleporters override this value to 5, which cannot be changed with this virtual hook alone.
 		parameters.Set(4, 1.0);
-		return MRES_ChangedHandled;
+		ret = MRES_ChangedHandled;
 	}
-	return MRES_Ignored;
+	if (
+		ItemIsEnabled(Wep_Gunslinger) &&
+		GetEntProp(entity, Prop_Send, "m_bMiniBuilding") &&
+		GetEntProp(entity, Prop_Send, "m_iObjectType") == view_as<int>(TFObject_Sentry)
+	) {
+		// Prevent repair for mini sentries
+		returnValue.Value = 0;
+		ret = MRES_Supercede;
+	}
+	return ret;
 }
 
 MRESReturn DHookCallback_CTFProjectile_Arrow_BuildingHealingArrow_Post(int entity, DHookParam parameters) {
@@ -6353,7 +6305,7 @@ MRESReturn DHookCallback_CTFProjectile_Arrow_BuildingHealingArrow_Post(int entit
 			ItemIsEnabled(Wep_Wrangler) &&
 			HasEntProp(building, Prop_Send, "m_nShieldLevel")
 		) {
-			// Revert the sentry's shield.
+			// Restore the sentry's shield
 			SetEntProp(building, Prop_Send, "m_nShieldLevel", entities[building].old_shield);
 		}
 	}
@@ -6364,11 +6316,10 @@ MRESReturn DHookCallback_CTFProjectile_Arrow_BuildingHealingArrow_Post(int entit
 		attacker >= 1 && attacker <= MaxClients &&
 		players[attacker].old_metal >= 0
 	) {
-		// Restore the player's metal count.
+		// Restore the metal count
 		SetEntProp(attacker, Prop_Data, "m_iAmmo", players[attacker].old_metal, 4, TF_AMMO_METAL);
 		players[attacker].old_metal = -1;
 	}
-
 	return MRES_Ignored;
 }
 
@@ -6441,7 +6392,7 @@ MRESReturn DHookCallback_CTFAmmoPack_MakeHolidayPack(int pThis) {
 }
 #endif
 
-MRESReturn DHookCallback_CTFPlayer_AddToSpyKnife_Pre(int entity, DHookReturn returnValue, DHookParam parameters) {
+MRESReturn DHookCallback_CTFPlayer_AddToSpyKnife_Pre(int client, DHookReturn returnValue, DHookParam parameters) {
 	if (ItemIsEnabled(Wep_Spycicle)) {
 		returnValue.Value = false;
 		return MRES_Supercede;
@@ -6452,7 +6403,7 @@ MRESReturn DHookCallback_CTFPlayer_AddToSpyKnife_Pre(int entity, DHookReturn ret
 MRESReturn DHookCallback_CTFPlayer_RegenThink_Pre(int client) {
 	if (
 		!playing_mvm && // Don't proceed if in MvM
-		client >= 1 && client <= MaxClients
+		IsClientInGame(client) && IsPlayerAlive(client)
 	) {
 		if (
 			(
@@ -6480,7 +6431,7 @@ MRESReturn DHookCallback_CTFPlayer_RegenThink_Post(int client) {
 }
 
 MRESReturn DHookCallback_CObjectSentrygun_OnWrenchHit_Pre(int entity, DHookReturn returnValue, DHookParam parameters) {
-	// Fake the sentry being unshielded to allow for full repair.
+	// Fake unshielded state to allow full repair
 	if (
 		ItemIsEnabled(Wep_Wrangler) &&
 		IsValidEntity(entity) &&
@@ -6489,51 +6440,11 @@ MRESReturn DHookCallback_CObjectSentrygun_OnWrenchHit_Pre(int entity, DHookRetur
 		entities[entity].old_shield = GetEntProp(entity, Prop_Send, "m_nShieldLevel");
 		SetEntProp(entity, Prop_Send, "m_nShieldLevel", SHIELD_NONE);
 	}
-
-	// Do not allow repairs on mini sentries. Mini sentries can still get refilled with ammo.
-	if (
-		ItemIsEnabled(Wep_Gunslinger) &&
-		GetEntProp(entity, Prop_Send, "m_bMiniBuilding")
-	) {
-		// Refill ammo for mini sentry. Logic sourced from TF2 source code
-
-		bool did_work = false;
-		int client = parameters.Get(1);
-		if (
-			client > 0 &&
-			client <= MaxClients
-		) {
-			int metal = GetEntProp(client, Prop_Send, "m_iAmmo", 4, TF_AMMO_METAL);
-			int sentry_ammo = GetEntProp(entity, Prop_Send, "m_iAmmoShells");
-			int sentry_max_ammo = SENTRYGUN_MAX_SHELLS_1;
-
-			if (sentry_ammo < sentry_max_ammo && metal > 0) {
-				float amount_to_add_float = float(intMin(SENTRYGUN_ADD_SHELLS, metal));
-
-				if (GetEntProp(entity, Prop_Send, "m_nShieldLevel") == SHIELD_NORMAL) {
-					amount_to_add_float *= SHIELD_NORMAL_VALUE;
-				}
-
-				amount_to_add_float = floatMin(float(sentry_max_ammo - sentry_ammo), amount_to_add_float);
-
-				int amount_to_add = RoundToNearest(amount_to_add_float);
-				SetEntProp(client, Prop_Send, "m_iAmmo", intMax(metal - amount_to_add, 0), 4, TF_AMMO_METAL);
-				SetEntProp(entity, Prop_Send, "m_iAmmoShells", sentry_ammo + amount_to_add);
-
-				if (amount_to_add > 0) {
-					did_work = true;
-				}
-			}
-		}
-		returnValue.Value = did_work;
-		return MRES_Supercede;
-	}
-
 	return MRES_Ignored;
 }
 
 MRESReturn DHookCallback_CObjectSentrygun_OnWrenchHit_Post(int entity, DHookReturn returnValue, DHookParam parameters) {
-	// Revert the sentry's shield.
+	// Restore the sentry's shield
 	if (
 		ItemIsEnabled(Wep_Wrangler) &&
 		IsValidEntity(entity) &&
@@ -6551,13 +6462,13 @@ MRESReturn DHookCallback_CObjectSentrygun_StartBuilding_Post(int entity, DHookRe
 		GetEntProp(entity, Prop_Send, "m_bBuilding") &&
 		GetEntProp(entity, Prop_Send, "m_bMiniBuilding")
 	) {
-		// Mini sentries always start off at max health.
+		// Mini sentries always start at max health
 		SetEntDataFloat(entity, CBaseObject_m_flHealth, float(GetEntProp(entity, Prop_Send, "m_iMaxHealth")));
 	}
 	return MRES_Ignored;
 }
 
-MRESReturn DHookCallback_CBaseObject_Construct_Pre(int entity, DHookReturn returnValue, DHookParam parameters) {
+MRESReturn DHookCallback_CObjectSentrygun_Construct_Pre(int entity, DHookReturn returnValue, DHookParam parameters) {
 	if (
 		ItemIsEnabled(Wep_Gunslinger) &&
 		GetEntProp(entity, Prop_Send, "m_bBuilding") &&
@@ -6568,68 +6479,60 @@ MRESReturn DHookCallback_CBaseObject_Construct_Pre(int entity, DHookReturn retur
 	return MRES_Ignored;
 }
 
-MRESReturn DHookCallback_CBaseObject_Construct_Post(int entity, DHookReturn returnValue, DHookParam parameters) {
+MRESReturn DHookCallback_CObjectSentrygun_Construct_Post(int entity, DHookReturn returnValue, DHookParam parameters) {
 	if (
 		ItemIsEnabled(Wep_Gunslinger) &&
 		GetEntProp(entity, Prop_Send, "m_bBuilding") &&
 		GetEntProp(entity, Prop_Send, "m_bMiniBuilding")
 	) {
-		float m_flHealth = GetEntDataFloat(entity, CBaseObject_m_flHealth);
-		if (SDKCall(sdkcall_CBaseObject_GetReversesBuildingConstructionSpeed, entity)) {
-			// Sapped by Red-Tape Recorder
-			m_flHealth -= 0.5;
-		}
-		else if (GetItemVariant(Wep_Gunslinger) == 0) {
-			// Pre-GM Gunslinger, prevent mini sentries from gaining health while being built.
+		float m_flHealth;
+		if (GetItemVariant(Wep_Gunslinger) == 0) {
+			// Pre-GM Gunslinger, prevent mini sentries from self-healing while building
 			m_flHealth = entities[entity].minisentry_health;
-		} else {
-			// Release Gunslinger double heal rate on construction
-			float delta = m_flHealth - entities[entity].minisentry_health;
-			if (delta > 0.0) {
-				float health_max = float(GetEntProp(entity, Prop_Send, "m_iMaxHealth"));
-				m_flHealth = floatMin(entities[entity].minisentry_health + 2 * delta, health_max);
+		}
+		else {
+			m_flHealth = GetEntDataFloat(entity, CBaseObject_m_flHealth);
+			if (SDKCall(sdkcall_CBaseObject_GetReversesBuildingConstructionSpeed, entity)) {
+				// Sapped by Red-Tape Recorder
+				m_flHealth -= 0.5;
+			}
+			else {
+				// Release Gunslinger double heal rate on construction
+				float delta = m_flHealth - entities[entity].minisentry_health;
+				if (delta > 0.0) {
+					float health_max = float(GetEntProp(entity, Prop_Send, "m_iMaxHealth"));
+					m_flHealth = floatMin(entities[entity].minisentry_health + 2 * delta, health_max);
+				}
 			}
 		}
-
 		SetEntDataFloat(entity, CBaseObject_m_flHealth, m_flHealth);
 	}
 	return MRES_Ignored;
 }
 
 MRESReturn DHookCallback_CBaseObject_OnConstructionHit_Pre(int entity, DHookParam parameters) {
-	char class[64];
-	entities[entity].construction_hit = false;
 	if (
 		ItemIsEnabled(Wep_Gunslinger) &&
-		GetEntProp(entity, Prop_Send, "m_bMiniBuilding")
+		GetEntProp(entity, Prop_Send, "m_bMiniBuilding") &&
+		HasEntProp(entity, Prop_Send, "m_nShieldLevel")
 	) {
-		GetEntityClassname(entity, class, sizeof(class));
-		if (StrEqual(class, "obj_sentrygun")) {
-			// Do not allow mini sentries to be construction boosted.
-			entities[entity].construction_hit = true;
-			return MRES_Supercede;
+		// Mini sentries cannot be construction boosted
+		int client = parameters.Get(1);
+		if (client >= 1 && client <= MaxClients) {
+			players[client].minisentry_hit_frame = GetGameTickCount();
 		}
-	}
-	return MRES_Ignored;
-}
-
-MRESReturn DHookCallback_CBaseObject_InputWrenchHit_Post(int entity, DHookReturn returnValue, DHookParam parameters) {
-	if (entities[entity].construction_hit) {
-		entities[entity].construction_hit = false;
-
-		// Return false such that the 'ding' plays instead of the regular wrench hit sound
-		returnValue.Value = false;
-		return MRES_Override;
+		return MRES_Supercede;
 	}
 	return MRES_Ignored;
 }
 
 MRESReturn DHookCallback_CBaseObject_CreateAmmoPack_Pre(int entity, DHookReturn returnValue, DHookParam parameters) {
-	// Allow metal to be picked up from mini sentry gibs.
+	// Allow metal to be picked up from mini sentry gibs
 	if (
 		ItemIsEnabled(Wep_Gunslinger) &&
+		!parameters.Get(2) &&
 		GetEntProp(entity, Prop_Send, "m_bMiniBuilding") &&
-		!parameters.Get(2)
+		GetEntProp(entity, Prop_Send, "m_iObjectType") == view_as<int>(TFObject_Sentry)
 	) {
 		parameters.Set(2, 7);
 		return MRES_ChangedHandled;
@@ -6638,10 +6541,7 @@ MRESReturn DHookCallback_CBaseObject_CreateAmmoPack_Pre(int entity, DHookReturn 
 }
 
 MRESReturn DHookCallback_CTFPlayer_GiveAmmo_Pre(int client, DHookReturn returnValue, DHookParam parameters) {
-	if (
-		client > 0 &&
-		client <= MaxClients
-	) {
+	if (IsClientInGame(client)) {
 		int amount = parameters.Get(1);
 		int ammo_idx = parameters.Get(2);
 		bool suppress_sound = parameters.Get(3);
@@ -6820,7 +6720,7 @@ MRESReturn DHookCallback_CTFPlayerShared_AddToSpyCloakMeter_Pre(Address pThis, D
 		) {
 			// cap dead ringer cloak gain to 35%
 			float val = parameters.Get(1);
-			parameters.Set(1, floatMin(val, 35.00));
+			parameters.Set(1, floatMin(val, 35.0));
 			return MRES_ChangedHandled;
 		}
 	}
@@ -6998,7 +6898,7 @@ MRESReturn DHookCallback_CTFLunchBox_ApplyBiteEffects_Post(int entity, DHookPara
 }
 
 MRESReturn DHookCallback_CTFPlayer_PickupWeaponFromOther_Post(int client, DHookReturn returnValue, DHookParam parameters) {
-	if (client >= 1 && client <= MaxClients) {
+	if (IsClientInGame(client)) {
 		CacheWeapons(client, false);
 	}
 	return MRES_Ignored;
@@ -7211,18 +7111,15 @@ MRESReturn DHookCallback_CTFPlayerShared_StunPlayer_Pre(Address pThis, DHookPara
 MRESReturn DHookCallback_CTFPlayerShared_AddCond_Pre(Address pThis, DHookParam parameters) {
 	int client = TF2Util_GetPlayerFromSharedAddress(pThis);
 	if (
-		client >= 1 &&
-		client <= MaxClients &&
-		IsClientInGame(client) &&
-		IsPlayerAlive(client)
+		client >= 1 && client <= MaxClients &&
+		IsClientInGame(client) && IsPlayerAlive(client)
 	) {
 		TFCond cond = parameters.Get(1);
 		float duration = parameters.Get(2);
 		int provider = GetEntityFromAddress(parameters.Get(3));
-		Action action = TF2_OnAddCond(client, cond, duration, provider);
 
-		if (action == Plugin_Changed)
-		{
+		Action action = OnAddCondition(client, cond, duration, provider);
+		if (action == Plugin_Changed) {
 			parameters.Set(1, cond);
 			parameters.Set(2, duration);
 			if (provider == -1 || provider == 0xFFF)
@@ -7239,18 +7136,32 @@ MRESReturn DHookCallback_CTFPlayerShared_AddCond_Pre(Address pThis, DHookParam p
 MRESReturn DHookCallback_CTFPlayerShared_RemoveCond_Pre(Address pThis, DHookParam parameters) {
 	int client = TF2Util_GetPlayerFromSharedAddress(pThis);
 	if (
-		client >= 1 &&
-		client <= MaxClients &&
-		IsClientInGame(client) &&
-		IsPlayerAlive(client)
+		client >= 1 && client <= MaxClients &&
+		IsClientInGame(client) && IsPlayerAlive(client)
 	) {
-		// This is vastly incomplete for the moment. If other functionality from TF2CondHooks is needed just add it here.
 		TFCond cond = parameters.Get(1);
-		float timeleft = 0.0;
-		int provider = 0;
-		Action action = TF2_OnRemoveCond(client, cond, timeleft, provider);
+		float timeleft = TF2Util_GetPlayerConditionDuration(client, cond);
+		int provider = TF2Util_GetPlayerConditionProvider(client, cond);
 
-		if (action >= Plugin_Handled)
+		TFCond oldcond = cond;
+		float oldtime = timeleft;
+
+		Action action = OnRemoveCondition(client, cond, timeleft, provider);
+		if (action == Plugin_Changed) {
+			parameters.Set(1, cond);
+
+			if (TF2_IsPlayerInCondition(client, cond)) {
+				TF2Util_SetPlayerConditionDuration(client, cond, timeleft);
+				if (provider == -1 || provider == 0xFFF)
+					provider = 0;
+				TF2Util_SetPlayerConditionProvider(client, cond, provider);
+			}
+
+			if (timeleft != oldtime && cond == oldcond)
+				return MRES_Supercede;
+			return MRES_ChangedHandled;
+		}
+		else if (action >= Plugin_Handled)
 			return MRES_Supercede;
 	}
 	return MRES_Ignored;
@@ -7259,8 +7170,7 @@ MRESReturn DHookCallback_CTFPlayerShared_RemoveCond_Pre(Address pThis, DHookPara
 MRESReturn DHookCallback_CTFPlayer_ApplyPunchImpulseX_Pre(int client, DHookReturn returnValue, DHookParam parameters) {
 	if (
 		ItemIsEnabled(Wep_CozyCamper) &&
-		client >= 1 &&
-		client <= MaxClients
+		IsClientInGame(client)
 	) {
 		if (
 			TF2_GetPlayerClass(client) == TFClass_Sniper &&
@@ -7274,20 +7184,6 @@ MRESReturn DHookCallback_CTFPlayer_ApplyPunchImpulseX_Pre(int client, DHookRetur
 	return MRES_Ignored;
 }
 
-MRESReturn DHookCallback_CTFWeaponBaseMelee_OnSwingHit_Pre(int entity, DHookReturn returnValue, DHookParam parameters) {
-	if (ItemIsEnabled(Wep_Disciplinary)) {
-		Address trace = parameters.Get(1);
-		int target = GetEntityFromAddress(LoadFromAddress(trace + CGameTrace_m_pEnt, NumberType_Int32));
-		if (
-			target >= 1 &&
-			target <= MaxClients
-		) {
-			players[target].whip_frame = GetGameTickCount();
-		}
-	}
-	return MRES_Ignored;
-}
-
 MRESReturn DHookCallback_CTFPlayer_ApplyPushFromDamage_Pre(int client, DHookParam parameters) {
 	cvar_ref_tf_damageforcescale_other.RestoreDefault();
 
@@ -7295,8 +7191,7 @@ MRESReturn DHookCallback_CTFPlayer_ApplyPushFromDamage_Pre(int client, DHookPara
 	int damage_custom = LoadFromAddress(info + CTakeDamageInfo_m_iDamageCustom, NumberType_Int32);
 	if (
 		ItemIsEnabled(Wep_LooseCannon) &&
-		client >= 1 &&
-		client <= MaxClients &&
+		IsClientInGame(client) &&
 		damage_custom == TF_CUSTOM_CANNONBALL_PUSH
 	) {
 		players[client].cannonball_frame = GetGameTickCount();
@@ -7338,8 +7233,7 @@ MRESReturn DHookCallback_CTFPlayer_ApplyPushFromDamage_Pre(int client, DHookPara
 MRESReturn DHookCallback_CTFPlayer_ApplyAbsVelocityImpulse_Pre(int client, DHookParam parameters) {
 	if (
 		ItemIsEnabled(Wep_LooseCannon) &&
-		client >= 1 &&
-		client <= MaxClients
+		IsClientInGame(client)
 	) {
 		//LogMessage("CTFPlayer::ApplyAbsVelocityImpulse(%L)", client);
 
@@ -7494,7 +7388,7 @@ MRESReturn DHookCallback_CTFPlayer_Event_KilledOther_Pre(int client, DHookParam 
 	int wearable = -1;
 	float refill = 0.0;
 	if (
-		client >= 1 && client <= MaxClients &&
+		IsClientInGame(client) &&
 		IsValidEntity(weapon)
 	) {
 		if (
@@ -7544,7 +7438,7 @@ MRESReturn DHookCallback_CTFPlayer_Event_KilledOther_Post(int client, DHookParam
 	Address info = parameters.Get(2);
 	int damage_custom = LoadFromAddress(info + CTakeDamageInfo_m_iDamageCustom, NumberType_Int32);
 	if (
-		client >= 1 && client <= MaxClients &&
+		IsClientInGame(client) &&
 		GetItemVariant(Wep_TideTurner) == 1 &&
 		player_weapons[client][Wep_TideTurner] &&
 		damage_custom == TF_CUSTOM_CHARGE_IMPACT
@@ -7560,7 +7454,7 @@ MRESReturn DHookCallback_CTFPlayer_Event_KilledOther_Post(int client, DHookParam
 
 MRESReturn DHookCallback_CTFPlayer_TakeHealth_Pre(int client, DHookReturn returnValue, DHookParam parameters) {
 	int flags;
-	if (client >= 1 && client <= MaxClients) {
+	if (IsClientInGame(client)) {
 		if (
 			ItemIsEnabled(Wep_Zatoichi) &&
 			players[client].zatoichi_frame == GetGameTickCount()
@@ -7587,31 +7481,10 @@ MRESReturn DHookCallback_CTFPlayer_TakeHealth_Pre(int client, DHookReturn return
 	return MRES_Ignored;
 }
 
-MRESReturn DHookCallback_CTFShovel_Deploy_Post(int entity, DHookReturn returnValue) {
-	if (
-		ItemIsEnabled(Wep_Pickaxe) &&
-		TF2Attrib_HookValueInt(0, "set_weapon_mode", entity) == SHOVEL_SPEED_BOOST
-	) {
-		// Set damage boost after deploying
-		SetShovelDamageBoost(entity);
-	}
-	return MRES_Ignored;
-}
-MRESReturn DHookCallback_CTFShovel_Holster_Post(int entity, DHookReturn returnValue, DHookParam parameters) {
-	if (
-		ItemIsEnabled(Wep_Pickaxe) &&
-		TF2Attrib_HookValueInt(0, "set_weapon_mode", entity) == SHOVEL_DAMAGE_BOOST
-	) {
-		// Set speed boost after holstering. This should help with client prediction when deployed.
-		SetShovelSpeedBoost(entity);
-	}
-	return MRES_Ignored;
-}
-
 MRESReturn DHookCallback_CTFShovel_GetSpeedMod_Pre(int entity, DHookReturn returnValue) {
 	if (
 		ItemIsEnabled(Wep_Pickaxe) &&
-		TF2Attrib_HookValueInt(0, "set_weapon_mode", entity) == SHOVEL_DAMAGE_BOOST
+		TF2Attrib_HookValueInt(SHOVEL_STANDARD, "set_weapon_mode", entity) == SHOVEL_DAMAGE_BOOST
 	) {
 		SetShovelSpeedBoost(entity);
 	}
@@ -7620,7 +7493,7 @@ MRESReturn DHookCallback_CTFShovel_GetSpeedMod_Pre(int entity, DHookReturn retur
 MRESReturn DHookCallback_CTFShovel_GetSpeedMod_Post(int entity, DHookReturn returnValue) {
 	if (
 		ItemIsEnabled(Wep_Pickaxe) &&
-		TF2Attrib_HookValueInt(0, "set_weapon_mode", entity) == SHOVEL_SPEED_BOOST
+		TF2Attrib_HookValueInt(SHOVEL_STANDARD, "set_weapon_mode", entity) == SHOVEL_SPEED_BOOST
 	) {
 		SetShovelDamageBoost(entity);
 	}
@@ -7805,56 +7678,54 @@ stock int GetEntityOwner(int entity)
 	return GetEntPropEnt(entity, Prop_Send, "m_hOwnerEntity");
 }
 
-stock bool AreEntitiesOnSameTeam(int entity1, int entity2)
-{
-	if (!IsValidEntity(entity1) || !IsValidEntity(entity2))
+stock bool AreEntitiesOnSameTeam(int ent1, int ent2) {
+	if (!IsValidEntity(ent1) || !IsValidEntity(ent2))
 		return false;
 
-	int team1 = GetEntProp(entity1, Prop_Send, "m_iTeamNum");
-	int team2 = GetEntProp(entity2, Prop_Send, "m_iTeamNum");
-
-	return (team1 == team2);
+	return GetEntProp(ent1, Prop_Send, "m_iTeamNum") == GetEntProp(ent2, Prop_Send, "m_iTeamNum");
 }
 
-// Get the sentry of a specific engineer
-// WARNING: Do not use in MVM!
-stock int FindSentryGunOwnedByClient(int client)
-{
-	if (playing_mvm)
-		return -1;
+stock bool IsSpyDisguisedAsFriendly(int client, int spy) {
+	if (!IsClientInGame(client) || !IsClientInGame(spy))
+		return false;
 
-	if (!IsClientInGame(client) || GetClientTeam(client) < 2)
-		return -1;
+	return GetClientTeam(client) == GetEntProp(spy, Prop_Send, "m_nDisguiseTeam");
+}
 
-	int ent = -1;
-	while ((ent = FindEntityByClassname(ent, "obj_sentrygun")) != -1)
-	{
-		int owner = GetEntPropEnt(ent,Prop_Send,"m_hBuilder");
-		if (owner == client)
-			return ent;
+// Get the sentry of a specific client
+stock int FindSentryGunOwnedByClient(int client) {
+	if (IsClientInGame(client)) {
+		int count = TF2Util_GetPlayerObjectCount(client);
+		for (int i = 0; i < count; i++) {
+			int obj = TF2Util_GetPlayerObject(client, i);
+			if (
+				obj > 0 &&
+				GetEntProp(obj, Prop_Send, "m_iObjectType") == view_as<int>(TFObject_Sentry) &&
+				GetEntProp(obj, Prop_Send, "m_bDisposableBuilding") == 0
+			) {
+				return obj;
+			}
+		}
 	}
-
 	return -1;
 }
 
-// Get the built (construction finished) teleporter exit of a specific engineer
-stock int FindBuiltTeleporterExitOwnedByClient(int client)
-{
-	if (!IsClientInGame(client) || GetClientTeam(client) < 2)
-		return -1;
-
-	int ent = -1;
-	while ((ent = FindEntityByClassname(ent, "obj_teleporter")) != -1)
-	{
-		int owner = GetEntPropEnt(ent,Prop_Send,"m_hBuilder");
-		if (
-			owner == client &&
-			GetEntProp(ent, Prop_Send, "m_iState") != 0 && // TELEPORTER_STATE_BUILDING
-			GetEntProp(ent, Prop_Data, "m_iTeleportType") == 2 // TTYPE_EXIT
-		)
-			return ent;
+// Get the built (construction finished) teleporter exit of a specific client
+stock int FindBuiltTeleporterExitOwnedByClient(int client) {
+	if (IsClientInGame(client)) {
+		int count = TF2Util_GetPlayerObjectCount(client);
+		for (int i = 0; i < count; i++) {
+			int obj = TF2Util_GetPlayerObject(client, i);
+			if (
+				obj > 0 &&
+				GetEntProp(obj, Prop_Send, "m_iObjectType") == view_as<int>(TFObject_Teleporter) &&
+				GetEntProp(obj, Prop_Send, "m_iObjectMode") == view_as<int>(TFObjectMode_Exit) &&
+				GetEntProp(obj, Prop_Send, "m_iState") != 0 // TELEPORTER_STATE_BUILDING
+			) {
+				return obj;
+			}
+		}
 	}
-
 	return -1;
 }
 
