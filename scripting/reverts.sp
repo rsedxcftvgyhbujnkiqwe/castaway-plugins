@@ -2079,6 +2079,7 @@ public void OnClientPutInServer(int client) {
 	SDKHook(client, SDKHook_TraceAttack, SDKHookCB_TraceAttack);
 	SDKHook(client, SDKHook_OnTakeDamage, SDKHookCB_OnTakeDamage);
 	SDKHook(client, SDKHook_OnTakeDamageAlive, SDKHookCB_OnTakeDamageAlive);
+	SDKHook(client, SDKHook_OnTakeDamageAlivePost, SDKHookCB_OnTakeDamageAlivePost);
 	SDKHook(client, SDKHook_OnTakeDamagePost, SDKHookCB_OnTakeDamagePost);
 	SDKHook(client, SDKHook_WeaponSwitch, SDKHookCB_WeaponSwitch);
 	SDKHook(client, SDKHook_WeaponSwitchPost, SDKHookCB_WeaponSwitchPost);
@@ -4845,23 +4846,13 @@ Action SDKHookCB_OnTakeDamageAlive(
 	return returnValue;
 }
 
-void SDKHookCB_OnTakeDamagePost(
+void SDKHookCB_OnTakeDamageAlivePost(
 	int victim, int attacker, int inflictor, float damage, int damage_type,
 	int weapon, float damage_force[3], float damage_position[3], int damage_custom
 ) {
-	char class[64];
-	float pos1[3];
-	float pos2[3];
 	float charge;
-	float damage1;
-	int weapon1;
-	float rage;
-	float delta;
 
-	if (
-		victim >= 1 &&
-		victim <= MaxClients
-	) {
+	if (IsClientInGame(victim)) {
 		// turner charge loss on damage taken
 		// i ought to rework this later by leaving the vanilla attribute alone and forcing melee crits ourselves
 		if (
@@ -4876,6 +4867,20 @@ void SDKHookCB_OnTakeDamagePost(
 			SetEntPropFloat(victim, Prop_Send, "m_flChargeMeter", floatMax(charge, 0.0));
 		}
 	}
+}
+
+void SDKHookCB_OnTakeDamagePost(
+	int victim, int attacker, int inflictor, float damage, int damage_type,
+	int weapon, float damage_force[3], float damage_position[3], int damage_custom
+) {
+	char class[64];
+	float pos1[3];
+	float pos2[3];
+	float charge;
+	float damage1;
+	int weapon1;
+	float rage;
+	float delta;
 
 	if (
 		victim >= 1 && victim <= MaxClients &&
