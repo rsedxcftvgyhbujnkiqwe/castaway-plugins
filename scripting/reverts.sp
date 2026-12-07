@@ -252,7 +252,6 @@ enum struct Player {
 
 	// gameplay vars
 	int headshot_frame;
-	bool hit_by_headshot;
 	int projectile_touch_frame;
 	int projectile_touch_entity;
 	int beggars_ammo;
@@ -1914,19 +1913,19 @@ public void OnGameFrame() {
 					}
 
 					{
-						// Bazaar Bargain head counter. (imported from NotnHeavy)
-
+						// Update Bazaar Bargain head count (imported from NotnHeavy)
 						if (
 							ItemIsEnabled(Wep_BazaarBargain) &&
-							player_weapons[idx][Wep_BazaarBargain]
+							players[idx].bazaar_shot != BAZAAR_IDLE
 						) {
-							int decapitations = GetEntProp(idx, Prop_Send, "m_iDecapitations");
-							if (players[idx].bazaar_shot != BAZAAR_IDLE) {
-								SetEntProp(idx, Prop_Send, "m_iDecapitations", intMax(0, decapitations + players[idx].bazaar_shot));
-								players[idx].bazaar_shot = BAZAAR_IDLE;
-							}
+							int heads = GetEntProp(idx, Prop_Send, "m_iDecapitations");
+							SetEntProp(idx, Prop_Send, "m_iDecapitations", intMax(0, heads + players[idx].bazaar_shot));
+							players[idx].bazaar_shot = BAZAAR_IDLE;
 						}
 					}
+				} else {
+					// reset if not sniper
+					players[idx].bazaar_shot = BAZAAR_IDLE;
 				}
 
 				if (TF2_GetPlayerClass(idx) == TFClass_Spy) {
@@ -4033,9 +4032,6 @@ Action SDKHookCB_TraceAttack(
 			)
 		) {
 			players[attacker].headshot_frame = GetGameTickCount();
-			players[victim].hit_by_headshot = true;
-		} else {
-			players[victim].hit_by_headshot = false;
 		}
 
 		// This runs after the game has applied its own speed boost
@@ -4332,8 +4328,7 @@ Action SDKHookCB_OnTakeDamage(
 								players[attacker].sleeper_piss_duration = ValveRemapVal(charge, 50.0, 150.0, 2.0, 8.0);
 								if (
 									charge > 149.0 ||
-									players[attacker].headshot_frame == GetGameTickCount() &&
-									players[victim].hit_by_headshot
+									players[attacker].headshot_frame == GetGameTickCount()
 								) {
 									// this should also cause a jarate explosion
 									players[attacker].sleeper_piss_explode = true;
@@ -4478,13 +4473,11 @@ Action SDKHookCB_OnTakeDamage(
 			}
 
 			{
-				// Bazaar bargain headshot: gain a head.
+				// Bazaar Bargain head gain
 				if (
 					ItemIsEnabled(Wep_BazaarBargain) &&
-					StrEqual(class, "tf_weapon_sniperrifle_decap") &&
-					TF2_IsPlayerInCondition(attacker, TFCond_Slowed) &&
-					players[attacker].headshot_frame == GetGameTickCount() &&
-					players[victim].hit_by_headshot
+					damage_custom == TF_CUSTOM_HEADSHOT &&
+					players[attacker].bazaar_shot == BAZAAR_LOSE
 				) {
 					players[attacker].bazaar_shot = BAZAAR_GAIN;
 				}
@@ -4959,17 +4952,6 @@ void SDKHookCB_OnTakeDamagePost(
 				TF2Attrib_HookValueInt(0, "add_onhit_addhealth", weapon) == 0
 			) {
 				TF2Attrib_RemoveByDefIndex(weapon, 98);
-			}
-
-			if (IsPlayerAlive(victim) == false) {
-				if (
-					ItemIsEnabled(Wep_BazaarBargain) &&
-					TF2_IsPlayerInCondition(attacker, TFCond_Slowed) &&
-					players[attacker].bazaar_shot == BAZAAR_GAIN
-				) {
-					// Bazaar Bargain: do not gain two heads in one time.
-					SetEntProp(attacker, Prop_Send, "m_iDecapitations", GetEntProp(attacker, Prop_Send, "m_iDecapitations") - 1);
-				}
 			}
 		}
 
@@ -5949,7 +5931,7 @@ MRESReturn DHookCallback_CTFWeaponBase_PrimaryAttack_Pre(int entity) {
 			StrEqual(class, "tf_weapon_sniperrifle_decap") &&
 			TF2_IsPlayerInCondition(owner, TFCond_Slowed)
 		) {
-			// Bazaar Bargain head counter: lose a head.
+			// Bazaar Bargain: lose a head by default. This gets overridden if you hit a headshot
 			players[owner].bazaar_shot = BAZAAR_LOSE;
 		}
 	}
@@ -7424,17 +7406,26 @@ MRESReturn DHookCallback_CTFPlayer_Event_KilledOther_Pre(int client, DHookParam 
 MRESReturn DHookCallback_CTFPlayer_Event_KilledOther_Post(int client, DHookParam parameters) {
 	Address info = parameters.Get(2);
 	int damage_custom = LoadFromAddress(info + CTakeDamageInfo_m_iDamageCustom, NumberType_Int32);
-	if (
-		IsClientInGame(client) &&
-		GetItemVariant(Wep_TideTurner) == 1 &&
-		player_weapons[client][Wep_TideTurner] &&
-		damage_custom == TF_CUSTOM_CHARGE_IMPACT
-	) {
-		// set charge on next frame
-		DataPack pack = new DataPack();
-		pack.WriteCell(GetClientUserId(client));
-		pack.WriteFloat(GetEntPropFloat(client, Prop_Send, "m_flChargeMeter"));
-		RequestFrame(SetDemoChargeMeter, pack);
+	if (IsClientInGame(client)) {
+		if (
+			GetItemVariant(Wep_TideTurner) == 1 &&
+			player_weapons[client][Wep_TideTurner] &&
+			damage_custom == TF_CUSTOM_CHARGE_IMPACT
+		) {
+			// set charge on next frame
+			DataPack pack = new DataPack();
+			pack.WriteCell(GetClientUserId(client));
+			pack.WriteFloat(GetEntPropFloat(client, Prop_Send, "m_flChargeMeter"));
+			RequestFrame(SetDemoChargeMeter, pack);
+		}
+		else if (
+			ItemIsEnabled(Wep_BazaarBargain) &&
+			damage_custom == TF_CUSTOM_HEADSHOT &&
+			players[client].bazaar_shot == BAZAAR_GAIN
+		) {
+			// Bazaar Bargain: set idle after a headshot kill
+			players[client].bazaar_shot = BAZAAR_IDLE;
+		}
 	}
 	return MRES_Ignored;
 }
