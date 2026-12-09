@@ -273,7 +273,6 @@ enum struct Player {
 	float drain_time;
 	float rage_meter;
 	int mmmph_use_tick;
-	float aiming_cond_time;
 	float weapon_switch_time;
 	bool deny_metal_collection;
 	int bazaar_shot;
@@ -2228,12 +2227,6 @@ public void TF2_OnConditionAdded(int client, TFCond condition) {
 	// this function is called on a per-frame basis
 	// if two conds are added within the same game frame,
 	// they will both be present when this is called for each
-	{
-		// Track when player starts aiming (Minigun, Sniper Rifles) for use elsewhere
-		if (condition == TFCond_Slowed) {
-			players[client].aiming_cond_time = GetGameTime();
-		}
-	}
 }
 
 public void TF2_OnConditionRemoved(int client, TFCond condition) {
@@ -4313,14 +4306,9 @@ Action SDKHookCB_OnTakeDamage(
 				) {
 					charge = GetEntPropFloat(weapon, Prop_Send, "m_flChargedDamage");
 
-					if (
-						(GetItemVariant(Wep_SydneySleeper) == 0 &&
-						charge > 0.1) ||
-						(GetItemVariant(Wep_SydneySleeper) >= 1 &&
-						charge > 0.1 &&
-						GetGameTime() - players[attacker].aiming_cond_time >= 1.0)
-					) {
+					if (charge > 0.0) {
 						players[attacker].sleeper_piss_frame = GetGameTickCount();
+						players[attacker].sleeper_piss_duration = 0.0;
 						players[attacker].sleeper_piss_explode = false;
 
 						// this should cause a jarate application
@@ -4328,7 +4316,7 @@ Action SDKHookCB_OnTakeDamage(
 							case 0: {
 								players[attacker].sleeper_piss_duration = ValveRemapVal(charge, 50.0, 150.0, 2.0, 8.0);
 								if (
-									charge > 149.0 ||
+									charge >= TF_WEAPON_SNIPERRIFLE_DAMAGE_MAX ||
 									players[attacker].headshot_frame == GetGameTickCount()
 								) {
 									// this should also cause a jarate explosion
@@ -4339,8 +4327,9 @@ Action SDKHookCB_OnTakeDamage(
 								// Attrib will get restored in OnTakeDamagePost
 								TF2Attrib_SetByDefIndex(weapon, 175, 0.0);
 							}
-							case 1:
+							case 1: if (charge > 40.0) {
 								players[attacker].sleeper_piss_duration = 8.0;
+							}
 						}
 					}
 				}
@@ -4781,7 +4770,8 @@ Action SDKHookCB_OnTakeDamageAlive(
 
 			if (
 				ItemIsEnabled(Wep_SydneySleeper) &&
-				players[attacker].sleeper_piss_frame == GetGameTickCount()
+				players[attacker].sleeper_piss_frame == GetGameTickCount() &&
+				players[attacker].sleeper_piss_duration > 0.0
 			) {
 				// condition must be added in OnTakeDamageAlive, otherwise initial shot will crit
 				TF2_AddCondition(victim, TFCond_Jarated, players[attacker].sleeper_piss_duration, attacker);
