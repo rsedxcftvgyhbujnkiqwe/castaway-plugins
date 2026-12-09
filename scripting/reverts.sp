@@ -1351,7 +1351,8 @@ void ToggleMemoryPatchReverts(bool enable, int wep_enum) {
 		case Wep_MadMilk: {
 			if (enable) {
 				if (patch_RevertMadMilk_ChgFloatAddr.Enable()) {
-					StoreToAddress(patch_RevertMadMilk_ChgFloatAddr.Address + view_as<Address>(4), GetAddressOfCell(g_flMadMilkHealTarget), NumberType_Int32);
+					Address offset = view_as<Address>(operatingSystem == WINDOWS ? 2 : 4);
+					StoreToAddress(patch_RevertMadMilk_ChgFloatAddr.Address + offset, GetAddressOfCell(g_flMadMilkHealTarget), NumberType_Int32);
 				}
 			} else {
 				patch_RevertMadMilk_ChgFloatAddr.Disable();
@@ -1394,11 +1395,13 @@ void ToggleMemoryPatchReverts(bool enable, int wep_enum) {
 		case Wep_BuffaloSteak: {
 			if (enable) {
 				if (patch_RevertSteakBoostValue.Enable()) {
-					StoreToAddress(patch_RevertSteakBoostValue.Address + view_as<Address>(4), GetAddressOfCell(g_flSteakBoostTarget), NumberType_Int32);
+					Address offset = view_as<Address>(operatingSystem == WINDOWS ? 2 : 4);
+					StoreToAddress(patch_RevertSteakBoostValue.Address + offset, GetAddressOfCell(g_flSteakBoostTarget), NumberType_Int32);
 				}
 				if (GetItemVariant(Wep_BuffaloSteak) == 1) {
 					if (patch_RevertSteakCapValue.Enable()) {
-						StoreToAddress(patch_RevertSteakCapValue.Address + view_as<Address>(4), GetAddressOfCell(g_flSteakCapTarget), NumberType_Int32);
+						Address offset = view_as<Address>(operatingSystem == WINDOWS ? 2 : 4);
+						StoreToAddress(patch_RevertSteakCapValue.Address + offset, GetAddressOfCell(g_flSteakCapTarget), NumberType_Int32);
 					}
 				} else {
 					patch_RevertSteakCapValue.Disable();

@@ -8,12 +8,12 @@
 			{
 				"library"   "server"
 				"linux"     "@_ZN13CTFWeaponBase20ApplyOnHitAttributesEP11CBaseEntityP9CTFPlayerRK15CTakeDamageInfo"
-				"windows"   "\x55\x8B\xEC\x81\xEC\x10\x01\x00\x00\x53\x56\x57\x8B\x7D\x2A\x8B\xF1"
+				"windows"   "\x55\x8B\xEC\x81\xEC\x30\x01\x00\x00\x53\x56\x57\x8B\x7D\x2A\x8B\xF1"
 			}
 			"CTFProjectile_BallOfFire::Burn"
 			{
 				"library" "server"
-				"windows" "\x53\x8B\xDC\x83\xEC\x08\x83\xE4\xF0\x83\xC4\x04\x55\x8B\x6B\x2A\x89\x6C\x24\x2A\x8B\xEC\x81\xEC\x48\x02\x00\x00\x56\x57\x8B\xF9\x8B\x8F"
+				"windows" "\x53\x8B\xDC\x83\xEC\x08\x83\xE4\xF0\x83\xC4\x04\x55\x8B\x6B\x2A\x89\x6C\x24\x2A\x8B\xEC\x81\xEC\x68\x02\x00\x00\x56\x57\x8B\xF9\x8B\x8F\x10\x02\x00\x00\x85\xC9"
 				"linux"   "@_ZN24CTFProjectile_BallOfFire4BurnEP11CBaseEntity"
 			}
 			// dropped weapon
@@ -34,36 +34,32 @@
 			{
 				"library"	"server"
 				"linux"		"@_ZNK15CTFFlameManager19GetFlameDamageScaleEPK10tf_point_tP9CTFPlayer"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x18\x8B\x15\x2A\x2A\x2A\x2A\x57"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x18\x8B\x15\x2A\x2A\x2A\x2A\x53\x56\x57\x8B\xF9\x33\xC9\x89\x4D\xE8\x89\x4D\xEC\x8B\x02\x89\x4D\xF4\x89\x4D\xF8"
 			}
 			"CTFFlameManager::OnCollide"
 			{
 				"library"	"server"
 				"linux"		"@_ZN15CTFFlameManager9OnCollideEP11CBaseEntityi"
-				"windows"	"\x53\x8B\xDC\x83\xEC\x08\x83\xE4\xF0\x83\xC4\x04\x55\x8B\x6B\x2A\x89\x6C\x24\x2A\x8B\xEC\x81\xEC\x78\x01\x00\x00"
+				"windows"	"\x53\x8B\xDC\x83\xEC\x08\x83\xE4\xF0\x83\xC4\x04\x55\x8B\x6B\x2A\x89\x6C\x24\x2A\x8B\xEC\x81\xEC\x78\x01\x00\x00\x56\x57\x8B\xF9\x33\xD2\x8B\x0D\x2A\x2A\x2A\x2A\x89\x55\xC0"
 			}
 			"CTFWeaponBaseGun::FirePipeBomb"
 			{
 				"library"	"server"
 				"linux"		"@_ZN16CTFWeaponBaseGun12FirePipeBombEP9CTFPlayeri"
-				"windows"	"\x53\x8B\xDC\x83\xEC\x08\x83\xE4\xF0\x83\xC4\x04\x55\x8B\x6B\x2A\x89\x6C\x24\x2A\x8B\xEC\x81\xEC\x68\x01\x00\x00\x56\x8B\xF1"
+				"windows"	"\x53\x8B\xDC\x83\xEC\x08\x83\xE4\xF0\x83\xC4\x04\x55\x8B\x6B\x2A\x89\x6C\x24\x2A\x8B\xEC\x81\xEC\x78\x01\x00\x00\x56\x8B\xF1\x57\x8B\x06"
 			}
-			"CTFPlayer::OnTakeDamage" // search for the string lose_hype_on_take_damage. Function will likely be Undefined, it should also contain fish_damage_override and no_self_blast_dmg
-			{
-				"library" "server"
-				"windows" "\x53\x8B\xDC\x83\xEC\x08\x83\xE4\xF0\x83\xC4\x04\x55\x8B\x6B\x2A\x89\x6C\x24\x2A\x8B\xEC\x81\xEC\xD8\x05\x00\x00"
-				"linux"   "@_ZN9CTFPlayer12OnTakeDamageERK15CTakeDamageInfo"
-			}
-			"CObjectSentrygun::Fire" // search for "mult_engy_sentry_damage", not the one with rocket stuff
+			// "mult_engy_sentry_damage", not the one with rocket stuff
+			"CObjectSentrygun::Fire"
 			{
 				"library" "server"
 				"linux" "@_ZN16CObjectSentrygun4FireEv"
 				"windows" "\x53\x8B\xDC\x83\xEC\x08\x83\xE4\xF0\x83\xC4\x04\x55\x8B\x6B\x2A\x89\x6C\x24\x2A\x8B\xEC\x81\xEC\x88\x02\x00\x00\x56\x57"
 			}
+			// "mult_player_aiming_movespeed"
 			"CTFPlayer::TeamFortress_CalculateMaxSpeed"
 			{
 				"library" "server"
-				"windows" "\x55\x8B\xEC\x83\xEC\x18\x56\x8B\xF1\x8B\x0D\x2A\x2A\x2A\x2A" //  offset aMultPlayerAimi ; "mult_player_aiming_movespeed"
+				"windows" "\x55\x8B\xEC\x83\xEC\x18\x56\x8B\xF1\x8B\x0D\x2A\x2A\x2A\x2A"
 				"linux"	  "@_ZNK9CTFPlayer30TeamFortress_CalculateMaxSpeedEb"
 			}
 			"CTFDroppedWeapon::Create"
@@ -90,9 +86,9 @@
 				}
 				"windows"
 				{
-					"offset"    "996"
-					"verify"    "\xF3\x0F\x59\x05\x2A\x2A\x2A\x2A" // mulss xmm0, ds:flt_1077A508 (0.6 in flt_1077A508), f3 0f 59 05 08 a5 77 10
-					"patch"     "\xF3\x0F\x59\x05\x00\x00\x00\x00" // mulss xmm0, 0 (retrieve from plugin)
+					"offset"    "1047"
+					"verify"    "\xDC\x0D\x2A\x2A\x2A\x2A" // fmul qword ptr ds:[flt_1079DE10] (0.6, x87 double constant)
+					"patch"     "\xD8\x0D\x00\x00\x00\x00" // fmul dword ptr [0] (retrieve from plugin)
 				}
 			}
 
@@ -115,7 +111,7 @@
 				}
 				"windows"
 				{
-					"offset"    "1682"
+					"offset"    "1595"
 					"verify"    "\x74\x2A" // JZ rel8 (skip bonus damage when center hit requirement fails)
 					"patch"     "\x90\x90" // 2x NOP to remove center hit requirement while preserving InCond(22) check
 				}
@@ -135,9 +131,9 @@
 				}
 				"windows"
 				{
-					"offset"    "349"
-					"verify" "\x0F\x84\x2A\x2A\x2A\x2A"
-					"patch"  "\xE9\x88\x00\x00\x00\x90" // JMP 136 bytes forward, NOP
+					"offset"    "281"
+					"verify" "\x74\x2A" // JZ rel8 (skip heat-index density clamping when pTFTarget is set)
+					"patch"  "\xEB\x78" // JMP SHORT +0x78, same target as the original JZ
 				}
 			}
 
@@ -153,7 +149,7 @@
 				}
 				"windows"
 				{
-					"offset"    "270"
+					"offset"    "272"
 					"verify"    "\x74\x2A" // JZ rel8 (wildcarded offset)
 					"patch"     "\xEB\x58" // JMP SHORT +0x58, jump 88 bytes forward from the instruction immediately following it
 				}
@@ -184,8 +180,8 @@
 				}
 				"windows"
 				{
-					"offset"	"1383"
-					"verify"	"\xE8\x2A\x2A\x2A\x2A" // CALL, x2A wildcard 4x, e8 d4 34 d3 ff
+					"offset"	"1398"
+					"verify"	"\xE8\x2A\x2A\x2A\x2A" // CALL UTIL_SetSize
 					"patch"		"\x90\x90\x90\x90\x90" // NOP 5x
 				}
 			}
@@ -206,9 +202,9 @@
 				}
 				"windows"
 				{
-					"offset"	"1620"
-					"verify"	"\xf3\x0f\x59\x05\x2a\x2a\x2a\x2a" // mulss xmm0, dword ptr [float_xxxxxxxx] ; original should point to 1.35
-					"patch"		"\xf3\x0f\x59\x05\x00\x00\x00\x00" // mulss xmm0, dword ptr [0] ; retrieve from plugin
+					"offset"	"1516"
+					"verify"	"\xDC\x0D\x2A\x2A\x2A\x2A" // fmul qword ptr [float_xxxxxxxx] (1.35, x87 double constant)
+					"patch"		"\xD8\x0D\x00\x00\x00\x00" // fmul dword ptr [0] ; retrieve from plugin
 				}
 			}
 			"CTFPlayer::TeamFortress_CalculateMaxSpeed_SteakBoostValue"
@@ -222,9 +218,9 @@
 				}
 				"windows"
 				{
-					"offset"	"1653"
-					"verify"	"\xf3\x0f\x59\x05\x2a\x2a\x2a\x2a" // mulss xmm0, dword ptr [float_xxxxxxxx] ; original should point to 1.3
-					"patch"		"\xf3\x0f\x59\x05\x00\x00\x00\x00" // mulss xmm0, dword ptr [0] ; retrieve from plugin
+					"offset"	"1539"
+					"verify"	"\xDC\x0D\x2A\x2A\x2A\x2A" // fmul qword ptr [float_xxxxxxxx] (1.3, x87 double constant)
+					"patch"		"\xD8\x0D\x00\x00\x00\x00" // fmul dword ptr [0] ; retrieve from plugin
 				}
 			}
 
@@ -253,7 +249,7 @@
 				"signature" "CObjectSentrygun::Fire"
 				"windows"
 				{
-					"offset"	"1080"
+					"offset"	"1042"
 					"verify"	"\xc7\x85\x7c\xff\xff\xff\x2a\x2a\x2a\x2a" // mov dword ptr [ebp + ...], constant
 					"patch"		"\xc7\x85\x7c\xff\xff\xff\x00\x00\x00\x00" // retrieve from plugin
 				}
@@ -263,7 +259,7 @@
 				"signature" "CObjectSentrygun::Fire"
 				"windows"
 				{
-					"offset"	"1090"
+					"offset"	"1052"
 					"verify"	"\xc7\x45\x80\x2a\x2a\x2a\x2a" // mov dword ptr [ebp + ...], constant
 					"patch"		"\xc7\x45\x80\x00\x00\x00\x00" // retrieve from plugin
 				}
@@ -273,7 +269,7 @@
 				"signature" "CObjectSentrygun::Fire"
 				"windows"
 				{
-					"offset"	"1097"
+					"offset"	"1059"
 					"verify"	"\xc7\x45\x84\x2a\x2a\x2a\x2a" // mov dword ptr [ebp + ...], constant
 					"patch"		"\xc7\x45\x84\x00\x00\x00\x00" // retrieve from plugin
 				}

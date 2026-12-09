@@ -25,7 +25,7 @@
 			{
 				"library"	"server"
 				"linux"		"@_Z10JarExplodeiP9CTFPlayerP11CBaseEntityS2_RK6Vectorif7ETFCondfPKcS8_"
-				"windows"	"\x2A\x2A\x2A\x2A\x2A\x2A\x83\xE4\xF0\x83\xC4\x04\x55\x8B\x6B\x04\x89\x6C\x24\x04\x8B\xEC\x81\xEC\xE8\x02\x00\x00"
+				"windows"	"\x53\x8B\xDC\x83\xEC\x08\x83\xE4\xF0\x83\xC4\x04\x55\x8B\x6B\x04\x89\x6C\x24\x04\x8B\xEC\x81\xEC\xF8\x02\x00\x00"
 			}
 			// "set_cannot_disguise", shorter function
 			"CTFPlayer::CanDisguise"
@@ -82,7 +82,7 @@
 			"CTFPlayer::OnTauntSucceeded"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x10\x53\x56\x57\xFF\x75"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x0C\x53\x56\x57\xFF\x75\x08\x8B\xF1"
 				"linux"		"@_ZN9CTFPlayer16OnTauntSucceededEPKcii"
 			}
 			// find using "minigunfiretime" which will lead to CTFPlayer::ModifyOrAppendCriteria
@@ -98,7 +98,7 @@
 			{
 				"library"	"server"
 				"linux"		"@_ZN11CBaseObject14CreateAmmoPackEPKci"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x20\x56\x57\x8B\xF9\x8B\x87\x2A\x2A\x2A\x2A\xC1\xE8\x0B"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x28\x53\x56\x57\x8B\xF9\x8B\x4D\x08"
 			}
 			// "nutsnbolts_build", don't use precache subroutine
 			"CBaseObject::OnConstructionHit"
@@ -111,14 +111,14 @@
 			"CTFWeaponBaseGun::GetProjectileDamage"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x1C\x53\x56\x8B\xD9\x57\x89\x5D"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x18\x53\x56\x57\x8B\xF9\x89\x7D\xEC"
 				"linux"		"@_ZN16CTFWeaponBaseGun19GetProjectileDamageEv"
 			}
 			// "mult_spread_scale"
 			"CTFWeaponBaseGun::GetWeaponSpread"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x08\x56\x8B\xF1\x57\x6A\x01\x6A\x00"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x0C\x56\x8B\xF1\x57\x6A\x01\x6A\x00"
 				"linux"		"@_ZN16CTFWeaponBaseGun15GetWeaponSpreadEv"
 			}
 			// "mod_cloak_no_regen_from_items", shorter function
@@ -132,14 +132,14 @@
 			"CWeaponMedigun::FindAndHealTargets"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x20\x53\x56\x8B\xF1\x8B\x8E"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x24\x53\x56\x8B\xF1\x8B\x8E"
 				"linux"		"@_ZN14CWeaponMedigun18FindAndHealTargetsEv"
 			}
 			// "lunchbox_healing_scale"
 			"CTFLunchBox::ApplyBiteEffects"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x51\x53\x8B\xD9\x56\x57\x6A\x01"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x0C\x53\x56\x8B\xF1\x57\x6A\x01"
 				"linux"		"@_ZN11CTFLunchBox16ApplyBiteEffectsEP9CTFPlayer"
 			}
 			// "ChargeLevelDegradeThink", find function with one xref and aforementioned string is at top of decompile,
@@ -162,7 +162,7 @@
 			"CTFPlayerShared::StunPlayer"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x20\x57\x8B\xF9\x8B\x87\x2A\x2A\x2A\x2A\x40"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x24\x57\x8B\xF9\x8B\x87"
 				"linux"		"@_ZN15CTFPlayerShared10StunPlayerEffiP9CTFPlayer"
 			}
 			// AddCond is ubiquitous; e.g. it's used at the end of StunPlayer, so it should be easy to find.
@@ -190,14 +190,14 @@
 			"CTFPlayer::ApplyPushFromDamage"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\xA1\x2A\x2A\x2A\x2A\x83\xEC\x2C\x83\x78\x2A\x00"
+				"windows"	"\x55\x8B\xEC\xA1\x2A\x2A\x2A\x2A\x83\xEC\x38\x83\x78\x30\x00\x53\x56\x57\x8B\x7D\x08"
 				"linux"		"@_ZN9CTFPlayer19ApplyPushFromDamageERK15CTakeDamageInfo6Vector"
 			}
 			// "mult_aiming_knockback_resistance"
 			"CTFPlayer::ApplyAbsVelocityImpulse"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x18\x8B\x55\x2A\xF3\x0F\x10\x05\x2A\x2A\x2A\x2A\x56\x8B\xF1\xF3\x0F\x11\x45"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x1C\x8B\x55\x08\x56\x8B\xF1"
 				"linux"		"@_ZN9CTFPlayer23ApplyAbsVelocityImpulseERK6Vector"
 			}
 			// "energy_weapon_penetration"
