@@ -25,7 +25,7 @@
 			{
 				"library"	"server"
 				"linux"		"@_Z10JarExplodeiP9CTFPlayerP11CBaseEntityS2_RK6Vectorif7ETFCondfPKcS8_"
-				"windows"	"\x53\x8B\xDC\x83\xEC\x08\x83\xE4\xF0\x83\xC4\x04\x55\x8B\x6B\x04\x89\x6C\x24\x04\x8B\xEC\x81\xEC\xF8\x02\x00\x00"
+				"windows"	"\x53\x8B\xDC\x83\xEC\x08\x83\xE4\xF0\x83\xC4\x04\x55\x8B\x6B\x2A\x89\x6C\x24\x2A\x8B\xEC\x81\xEC\xF8\x02\x00\x00"
 			}
 			// "set_cannot_disguise", shorter function
 			"CTFPlayer::CanDisguise"
@@ -41,7 +41,7 @@
 				"linux"		"@_ZNK9CTFPlayer30TeamFortress_CalculateMaxSpeedEb"
 				"windows"	"\x55\x8B\xEC\x83\xEC\x18\x56\x8B\xF1\x8B\x0D"
 			}
-			// this is called in ammo pack touch functions
+			// "ammo_gives_charge", either subroutine is fine, first FUN_ call above in decompile before this string
 			"CTFPlayer::AddToSpyKnife"
 			{
 				"library"	"server"
@@ -52,22 +52,22 @@
 			"CTFProjectile_Arrow::BuildingHealingArrow"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x24\x53\x56\x57\x8B\x7D\x2A\x8B\xD9\x57"
 				"linux"		"@_ZN19CTFProjectile_Arrow20BuildingHealingArrowEP11CBaseEntity"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x24\x53\x56\x57\x8B\x7D\x2A\x8B\xD9\x57\x89\x5D"
 			}
 			// "add_health_regen"
 			"CTFPlayer::RegenThink"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x7C\x56\x8B\xF1\x8B\x06"
 				"linux"		"@_ZN9CTFPlayer10RegenThinkEv"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x7C\x56\x8B\xF1\x8B\x06"
 			}
 			// "grenades1_resupply_denied"
 			"CTFPlayer::GiveAmmo"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x53\x56\x8B\x75\x2A\x8B\xD9\x57\x8B\x7D\x2A\x89\x75"
 				"linux"		"@_ZN9CTFPlayer8GiveAmmoEiib11EAmmoSource"
+				"windows"	"\x55\x8B\xEC\x53\x56\x8B\x75\x2A\x8B\xD9\x57\x8B\x7D\x2A\x89\x75"
 			}
 			// "enables_aoe_heal" leads to CTFPlayerShared::OnAddTaunting
 			// below there are calls to same function with 6 and 1 as arguments, respectively
@@ -82,44 +82,44 @@
 			"CTFPlayer::OnTauntSucceeded"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x0C\x53\x56\x57\xFF\x75\x08\x8B\xF1"
 				"linux"		"@_ZN9CTFPlayer16OnTauntSucceededEPKcii"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x0C\x53\x56\x57\xFF\x75\x2A\x8B\xF1"
 			}
 			// find using "minigunfiretime" which will lead to CTFPlayer::ModifyOrAppendCriteria
 			// it will be the FUN that "minigunfiretime" is used for and the FUN should appear many many times
 			"AI_CriteriaSet::AppendCriteria"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x48\x56\x8B\x75"
 				"linux"		"@_ZN14AI_CriteriaSet14AppendCriteriaEPKcS1_f"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x48\x56\x8B\x75"
 			}
 			// "models/weapons/w_models/w_toolbox.mdl", not in precache, function call with this string
 			"CBaseObject::CreateAmmoPack"
 			{
 				"library"	"server"
 				"linux"		"@_ZN11CBaseObject14CreateAmmoPackEPKci"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x28\x53\x56\x57\x8B\xF9\x8B\x4D\x08"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x28\x56\x57\x8B\xF9\x8B\x87"
 			}
 			// "nutsnbolts_build", don't use precache subroutine
 			"CBaseObject::OnConstructionHit"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x48\x8B\x45\x2A\x53"
 				"linux"		"@_ZN11CBaseObject17OnConstructionHitEP9CTFPlayerP9CTFWrench6Vector"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x48\x8B\x45\x2A\x53\x56\x57\x8B\x40"
 			}
 			// "rage_damage"
 			"CTFWeaponBaseGun::GetProjectileDamage"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x18\x53\x56\x57\x8B\xF9\x89\x7D\xEC"
 				"linux"		"@_ZN16CTFWeaponBaseGun19GetProjectileDamageEv"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x18\x53\x56\x57\x8B\xF9\x89\x7D"
 			}
 			// "mult_spread_scale"
 			"CTFWeaponBaseGun::GetWeaponSpread"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x0C\x56\x8B\xF1\x57\x6A\x01\x6A\x00"
 				"linux"		"@_ZN16CTFWeaponBaseGun15GetWeaponSpreadEv"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x0C\x56\x8B\xF1\x57\x6A\x01"
 			}
 			// "mod_cloak_no_regen_from_items", shorter function
 			"CTFPlayerShared::AddToSpyCloakMeter"
@@ -132,15 +132,15 @@
 			"CWeaponMedigun::FindAndHealTargets"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x24\x53\x56\x8B\xF1\x8B\x8E"
 				"linux"		"@_ZN14CWeaponMedigun18FindAndHealTargetsEv"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x24\x53\x56\x8B\xF1\x8B\x8E"
 			}
 			// "lunchbox_healing_scale"
 			"CTFLunchBox::ApplyBiteEffects"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x0C\x53\x56\x8B\xF1\x57\x6A\x01"
 				"linux"		"@_ZN11CTFLunchBox16ApplyBiteEffectsEP9CTFPlayer"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x0C\x53\x56\x8B\xF1\x57\x6A\x01"
 			}
 			// "ChargeLevelDegradeThink", find function with one xref and aforementioned string is at top of decompile,
 			// this should be CTFDroppedWeapon::InitPickedUpWeapon, which should have an xref to CTFPlayer::PickupWeaponFromOther
@@ -148,64 +148,44 @@
 			"CTFPlayer::PickupWeaponFromOther"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x20\x53\x56\x57\x8B\x7D\x2A\x8B\xF1"
 				"linux"		"@_ZN9CTFPlayer21PickupWeaponFromOtherEP16CTFDroppedWeapon"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x20\x53\x56\x57\x8B\x7D\x2A\x8B\xF1"
 			}
 			// "ChargeLevelDegradeThink", find function with least amount of code and which references itself
 			"CTFDroppedWeapon::ChargeLevelDegradeThink"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x0C\x56\x57\x8B\xF9\xF3\x0F\x10\x8F"
 				"linux"		"@_ZN16CTFDroppedWeapon23ChargeLevelDegradeThinkEv"
-			}
-			// "player_stunned"
-			"CTFPlayerShared::StunPlayer"
-			{
-				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x24\x57\x8B\xF9\x8B\x87"
-				"linux"		"@_ZN15CTFPlayerShared10StunPlayerEffiP9CTFPlayer"
-			}
-			// AddCond is ubiquitous; e.g. it's used at the end of StunPlayer, so it should be easy to find.
-			"CTFPlayerShared::AddCond"
-			{
-				"library" 	"server"
-				"windows" 	"\x55\x8B\xEC\x83\xEC\x0C\x57\x8B\xF9\x8B\x8F\x2A\x2A\x2A\x2A\x85\xC9\x0F\x84"
-				"linux" 	"@_ZN15CTFPlayerShared7AddCondE7ETFCondfP11CBaseEntity"
-			}
-			// "damage_prevented"
-			"CTFPlayerShared::RemoveCond"
-			{
-				"library" 	"server"
-				"windows" 	"\x55\x8B\xEC\x83\xEC\x0C\x53\x8B\x5D\x2A\x57\x53"
-				"linux" 	"@_ZN15CTFPlayerShared10RemoveCondE7ETFCondb"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x0C\x56\x57\x8B\xF9\xF3\x0F\x10\x8F"
 			}
 			// "aiming_no_flinch"
 			"CTFPlayer::ApplyPunchImpulseX"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x08\x53\x56\x8B\xF1\xB3\x01"
 				"linux"		"@_ZN9CTFPlayer18ApplyPunchImpulseXEf"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x08\x53\x56\x8B\xF1\xB3\x01"
+				
 			}
 			// "mult_dmgself_push_force"
 			"CTFPlayer::ApplyPushFromDamage"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\xA1\x2A\x2A\x2A\x2A\x83\xEC\x38\x83\x78\x30\x00\x53\x56\x57\x8B\x7D\x08"
 				"linux"		"@_ZN9CTFPlayer19ApplyPushFromDamageERK15CTakeDamageInfo6Vector"
+				"windows"	"\x55\x8B\xEC\xA1\x2A\x2A\x2A\x2A\x83\xEC\x38\x83\x78\x2A\x00"
 			}
 			// "mult_aiming_knockback_resistance"
 			"CTFPlayer::ApplyAbsVelocityImpulse"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x83\xEC\x1C\x8B\x55\x08\x56\x8B\xF1"
 				"linux"		"@_ZN9CTFPlayer23ApplyAbsVelocityImpulseERK6Vector"
+				"windows"	"\x55\x8B\xEC\x83\xEC\x1C\x8B\x55\x2A\x56"
 			}
 			// "energy_weapon_penetration"
 			"CTFProjectile_EnergyRing::ShouldPenetrate"
 			{
 				"library"	"server"
-				"windows"	"\x55\x8B\xEC\x8B\x89\x2A\x2A\x2A\x2A\x83\xEC\x1C"
 				"linux"		"@_ZNK24CTFProjectile_EnergyRing15ShouldPenetrateEv"
+				"windows"	"\x55\x8B\xEC\x8B\x89\x2A\x2A\x2A\x2A\x83\xEC\x1C"
 			}
 		}
 
@@ -976,7 +956,7 @@
 			}
 			"CTFPlayerShared::StunPlayer"
 			{
-				"signature"	"CTFPlayerShared::StunPlayer"
+				"signature"	"StunPlayer" // referenced against sm gamedata
 				"callconv"	"thiscall"
 				"this"		"address"
 				"return"	"void"
@@ -1002,7 +982,7 @@
 			}
 			"CTFPlayerShared::AddCond"
 			{
-				"signature"	"CTFPlayerShared::AddCond"
+				"signature"	"AddCondition" // referenced against sm gamedata
 				"callconv"	"thiscall"
 				"this"		"address"
 				"return"	"void"
@@ -1024,7 +1004,7 @@
 			}
 			"CTFPlayerShared::RemoveCond"
 			{
-				"signature"	"CTFPlayerShared::RemoveCond"
+				"signature"	"RemoveCondition" // referenced against sm gamedata
 				"callconv"	"thiscall"
 				"this"		"address"
 				"return"	"void"
