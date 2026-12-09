@@ -69,6 +69,40 @@
 				"windows" "\x55\x8B\xEC\x51\xA1\x2A\x2A\x2A\x2A\x80\xB8\x72\x0C\x00\x00\x00"
 			}
 		}
+		"Offsets"
+		{
+			"MadMilk_PatchOffset"
+			{
+				"linux"		"4"
+				"windows"	"2"
+			}
+			"SteakBoost_PatchOffset"
+			{
+				"linux"		"4"
+				"windows"	"2"
+			}
+			"SteakCap_PatchOffset"
+			{
+				"linux"		"4"
+				"windows"	"2"
+			}
+			"Wrangler_PatchOffset_SSE"
+			{
+				"linux"		"4"
+			}
+			"Wrangler_PatchOffset_X"
+			{
+				"windows"	"6"
+			}
+			"Wrangler_PatchOffset_Y"
+			{
+				"windows"	"3"
+			}
+			"Wrangler_PatchOffset_Z"
+			{
+				"windows"	"3"
+			}
+		}
 		"MemPatches"
 		{
 			// ╔══════════════════════════════════════════════╗
