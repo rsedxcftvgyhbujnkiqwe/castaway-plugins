@@ -256,6 +256,15 @@ static MemoryPatch MemoryPatch_CalcDamageResisted_HealDebuffCrit;
 static float MemoryPatch_HealDebuff_Float75;
 static float MemoryPatch_HealDebuff_Float25;
 
+// Offset from the start of each patched instruction to its float operand, loaded
+// from gamedata because the encoding differs per platform.
+static Address MemoryPatch_CTFFlameEntity_OnCollide_Falloff_PatchOffset;
+static bool MemoryPatch_CTFFlameEntity_OnCollide_Falloff_PatchIsValue;
+static Address MemoryPatch_CTFFlameEntity_OnCollide_Falloff2_PatchOffset;
+static Address MemoryPatch_ConditionGameRulesThink_HealDebuff_PatchOffset;
+static Address MemoryPatch_CalcDamageResisted_HealDebuffShield_PatchOffset;
+static Address MemoryPatch_CalcDamageResisted_HealDebuffCrit_PatchOffset;
+
 
 //////////////////////////////////////////////////////////////////////////////
 // PLUGIN INFO                                                              //
@@ -269,6 +278,45 @@ public Plugin myinfo =
 	version = "2.0.0",
 	url = "none"
 };
+
+//////////////////////////////////////////////////////////////////////////////
+// VALIDATION                                                               //
+//////////////////////////////////////////////////////////////////////////////
+
+static bool ValidateOffset(const char[] name, any offset)
+{
+	if (offset == -1)
+	{
+		LogError("Failed to load %s offset", name);
+		return true;
+	}
+	return false;
+}
+
+static bool ValidateHandle(const char[] name, Handle handle)
+{
+	if (handle == null)
+	{
+		LogError("Failed to create %s", name);
+		return true;
+	}
+	return false;
+}
+
+static bool ValidatePatch(const char[] name, MemoryPatch patch)
+{
+	if (ValidateAndNullCheck(patch) == false)
+	{
+		LogError("Failed to create %s", name);
+		return true;
+	}
+	return false;
+}
+
+static bool ValidateAndNullCheck(MemoryPatch patch)
+{
+	return patch != null && patch.Validate();
+}
 
 //////////////////////////////////////////////////////////////////////////////
 // INITIALISATION                                                           //
@@ -320,35 +368,74 @@ public void OnPluginStart()
 	MemoryPatch_CalcDamageResisted_HealDebuffShield = MemoryPatch.CreateFromConf(config, "CalcDamageResisted_HealDebuffShield");
 	MemoryPatch_CalcDamageResisted_HealDebuffCrit = MemoryPatch.CreateFromConf(config, "CalcDamageResisted_HealDebuffCrit");
 
-	if (DHooks_CTFFlameThrower_PrimaryAttack == null) SetFailState("Failed to create DHooks_CTFFlameThrower_PrimaryAttack");
-	if (DHooks_CTFFlameThrower_FireAirBlast == null) SetFailState("Failed to create DHooks_CTFFlameThrower_FireAirBlast");
-	if (DHooks_CTFFlameManager_OnCollide == null) SetFailState("Failed to create DHooks_CTFFlameManager_OnCollide");
-	if (DHooks_CTFPlayerShared_Burn == null) SetFailState("Failed to create DHooks_CTFPlayerShared_Burn");
-	if (SDKCall_CBaseCombatCharacter_Weapon_ShootPosition == null) SetFailState("Failed to create SDKCall_CBaseCombatCharacter_Weapon_ShootPosition");
-	if (SDKCall_CTFWeaponBase_CanAttack == null) SetFailState("Failed to create SDKCall_CTFWeaponBase_CanAttack");
-	if (SDKCall_CTFWeaponBase_CalcIsAttackCritical == null) SetFailState("Failed to create SDKCall_CTFWeaponBase_CalcIsAttackCritical");
-	if (SDKCall_CTFWeaponBase_SendWeaponAnim == null) SetFailState("Failed to create SDKCall_CTFWeaponBase_SendWeaponAnim");
-	if (SDKCall_CTFPlayer_DoAnimationEvent == null) SetFailState("Failed to create SDKCall_CTFPlayer_DoAnimationEvent");
-	if (MemoryPatch_CTFFlameEntity_OnCollide_Falloff == null) SetFailState("Failed to create MemoryPatch_CTFFlameEntity_OnCollide_Falloff");
-	if (MemoryPatch_CTFFlameEntity_OnCollide_Falloff2 == null) SetFailState("Failed to create MemoryPatch_CTFFlameEntity_OnCollide_Falloff2");
-	if (MemoryPatch_ConditionGameRulesThink_HealDebuff == null)
-		LogError("Failed to create MemoryPatch_ConditionGameRulesThink_HealDebuff — pre-JI mode will use modern values");
-	if (MemoryPatch_CalcDamageResisted_HealDebuffShield == null)
-		LogError("Failed to create MemoryPatch_CalcDamageResisted_HealDebuffShield — pre-JI mode will use modern values");
-	if (MemoryPatch_CalcDamageResisted_HealDebuffCrit == null)
-		LogError("Failed to create MemoryPatch_CalcDamageResisted_HealDebuffCrit — pre-JI mode will use modern values");
-
-	DHooks_CTFFlameThrower_PrimaryAttack.Enable(Hook_Pre, DHookCallback_PrimaryAttack_Pre); // just because i don't want to re-write ammo management entirely.
-	DHooks_CTFFlameThrower_PrimaryAttack.Enable(Hook_Post, DHookCallback_PrimaryAttack_Post);
-	DHooks_CTFFlameThrower_FireAirBlast.Enable(Hook_Post, DHookCallback_FireAirBlast);
-	DHooks_CTFFlameManager_OnCollide.Enable(Hook_Pre, DHookCallback_OnCollide);
-	DHooks_CTFPlayerShared_Burn.Enable(Hook_Pre, DHookCallback_Burn_Pre);
-	DHooks_CTFPlayerShared_Burn.Enable(Hook_Post, DHookCallback_Burn);
-
 	offset_CTFFlameEntity_m_vecInitialPos = config.GetOffset("CTFFlameEntity::m_vecInitialPos");
 	offset_CTFWeaponBase_m_iWeaponMode = FindSendPropInfo("CTFWeaponBase", "m_iReloadMode") - 4;
 
 	MemoryPatch_CTFFlameEntity_OnCollide_Falloff2_Multiplier = float(config.GetOffset("CTFFlameEntity::OnCollide_Falloff2_Multiplier"));
+
+	MemoryPatch_CTFFlameEntity_OnCollide_Falloff_PatchOffset = view_as<Address>(config.GetOffset("CTFFlameEntity::OnCollide_Falloff_PatchOffset"));
+	int falloffPatchIsValue = config.GetOffset("CTFFlameEntity::OnCollide_Falloff_PatchIsValue");
+	MemoryPatch_CTFFlameEntity_OnCollide_Falloff_PatchIsValue = falloffPatchIsValue > 0;
+	if (falloffPatchIsValue == -1)
+		MemoryPatch_CTFFlameEntity_OnCollide_Falloff_PatchOffset = view_as<Address>(-1);
+	MemoryPatch_CTFFlameEntity_OnCollide_Falloff2_PatchOffset = view_as<Address>(config.GetOffset("CTFFlameEntity::OnCollide_Falloff2_PatchOffset"));
+	MemoryPatch_ConditionGameRulesThink_HealDebuff_PatchOffset = view_as<Address>(config.GetOffset("ConditionGameRulesThink_HealDebuff_PatchOffset"));
+	MemoryPatch_CalcDamageResisted_HealDebuffShield_PatchOffset = view_as<Address>(config.GetOffset("CalcDamageResisted_HealDebuffShield_PatchOffset"));
+	MemoryPatch_CalcDamageResisted_HealDebuffCrit_PatchOffset = view_as<Address>(config.GetOffset("CalcDamageResisted_HealDebuffCrit_PatchOffset"));
+
+	// this is done this way so all failures are logged simultaneously rather than one by one
+	// helps for fixing update breakage
+	bool hook_fail = false;
+	#define VALIDATE_OFFSET(%1) hook_fail |= ValidateOffset(#%1, %1)
+	#define VALIDATE_HANDLE(%1) hook_fail |= ValidateHandle(#%1, %1)
+	#define VALIDATE_PATCH(%1) hook_fail |= ValidatePatch(#%1, %1)
+
+	VALIDATE_HANDLE(DHooks_CTFFlameThrower_PrimaryAttack);
+	VALIDATE_HANDLE(DHooks_CTFFlameThrower_FireAirBlast);
+	VALIDATE_HANDLE(DHooks_CTFFlameManager_OnCollide);
+	VALIDATE_HANDLE(DHooks_CTFPlayerShared_Burn);
+
+	VALIDATE_HANDLE(SDKCall_CBaseCombatCharacter_Weapon_ShootPosition);
+	VALIDATE_HANDLE(SDKCall_CTFWeaponBase_CanAttack);
+	VALIDATE_HANDLE(SDKCall_CTFWeaponBase_CalcIsAttackCritical);
+	VALIDATE_HANDLE(SDKCall_CTFWeaponBase_SendWeaponAnim);
+	VALIDATE_HANDLE(SDKCall_CTFPlayer_DoAnimationEvent);
+
+	VALIDATE_PATCH(MemoryPatch_CTFFlameEntity_OnCollide_Falloff);
+	VALIDATE_PATCH(MemoryPatch_CTFFlameEntity_OnCollide_Falloff2);
+	VALIDATE_PATCH(MemoryPatch_ConditionGameRulesThink_HealDebuff);
+	VALIDATE_PATCH(MemoryPatch_CalcDamageResisted_HealDebuffShield);
+	VALIDATE_PATCH(MemoryPatch_CalcDamageResisted_HealDebuffCrit);
+
+	VALIDATE_OFFSET(offset_CTFFlameEntity_m_vecInitialPos);
+	VALIDATE_OFFSET(MemoryPatch_CTFFlameEntity_OnCollide_Falloff_PatchOffset);
+	VALIDATE_OFFSET(falloffPatchIsValue);
+	VALIDATE_OFFSET(MemoryPatch_CTFFlameEntity_OnCollide_Falloff2_PatchOffset);
+	VALIDATE_OFFSET(MemoryPatch_ConditionGameRulesThink_HealDebuff_PatchOffset);
+	VALIDATE_OFFSET(MemoryPatch_CalcDamageResisted_HealDebuffShield_PatchOffset);
+	VALIDATE_OFFSET(MemoryPatch_CalcDamageResisted_HealDebuffCrit_PatchOffset);
+
+	#undef VALIDATE_OFFSET
+	#undef VALIDATE_HANDLE
+	#undef VALIDATE_PATCH
+
+	if (hook_fail)
+		LogError("Failed to load dhooks, sdkcalls or patches");
+
+	if (DHooks_CTFFlameThrower_PrimaryAttack != null)
+	{
+		DHooks_CTFFlameThrower_PrimaryAttack.Enable(Hook_Pre, DHookCallback_PrimaryAttack_Pre); // just because i don't want to re-write ammo management entirely.
+		DHooks_CTFFlameThrower_PrimaryAttack.Enable(Hook_Post, DHookCallback_PrimaryAttack_Post);
+	}
+	if (DHooks_CTFFlameThrower_FireAirBlast != null)
+		DHooks_CTFFlameThrower_FireAirBlast.Enable(Hook_Post, DHookCallback_FireAirBlast);
+	if (DHooks_CTFFlameManager_OnCollide != null)
+		DHooks_CTFFlameManager_OnCollide.Enable(Hook_Pre, DHookCallback_OnCollide);
+	if (DHooks_CTFPlayerShared_Burn != null)
+	{
+		DHooks_CTFPlayerShared_Burn.Enable(Hook_Pre, DHookCallback_Burn_Pre);
+		DHooks_CTFPlayerShared_Burn.Enable(Hook_Post, DHookCallback_Burn);
+	}
 
 	delete config;
 
@@ -403,8 +490,8 @@ public void OnEnableChanged(ConVar convar, const char[] oldValue, const char[] n
 
 static void DisableAllPatches()
 {
-	MemoryPatch_CTFFlameEntity_OnCollide_Falloff.Disable();
-	MemoryPatch_CTFFlameEntity_OnCollide_Falloff2.Disable();
+	if (MemoryPatch_CTFFlameEntity_OnCollide_Falloff) MemoryPatch_CTFFlameEntity_OnCollide_Falloff.Disable();
+	if (MemoryPatch_CTFFlameEntity_OnCollide_Falloff2) MemoryPatch_CTFFlameEntity_OnCollide_Falloff2.Disable();
 	if (MemoryPatch_ConditionGameRulesThink_HealDebuff) MemoryPatch_ConditionGameRulesThink_HealDebuff.Disable();
 	if (MemoryPatch_CalcDamageResisted_HealDebuffShield) MemoryPatch_CalcDamageResisted_HealDebuffShield.Disable();
 	if (MemoryPatch_CalcDamageResisted_HealDebuffCrit) MemoryPatch_CalcDamageResisted_HealDebuffCrit.Disable();
@@ -417,13 +504,45 @@ public void OnPluginEnd()
 
 // Enable() fails both when the offset went stale after a TF2 update and when the
 // patch is already applied, so only the latter is safe to write to.
-static bool EnablePatchOrAlreadyApplied(MemoryPatch patch, Address cell)
+static bool EnablePatchOrAlreadyApplied(MemoryPatch patch, Address patchOffset, Address cell)
 {
-	if (patch == null)
+	if (patch == null || patchOffset == view_as<Address>(-1))
 		return false;
+
+	Address operand = patch.Address + patchOffset;
+
 	if (patch.Enable())
+	{
+		WriteToValue(operand, cell);
 		return true;
-	return LoadFromAddress(patch.Address + view_as<Address>(4), NumberType_Int32) == view_as<int>(cell);
+	}
+	return LoadFromAddress(operand, NumberType_Int32) == view_as<int>(cell);
+}
+
+static bool EnableFloatPatchOrAlreadyApplied(MemoryPatch patch, Address patchOffset, bool operandIsValue, Address cell, float value)
+{
+	if (patch == null || patchOffset == view_as<Address>(-1))
+		return false;
+
+	Address operand = patch.Address + patchOffset;
+
+	// The falloff clamp stores the float itself instead of a pointer to it.
+	if (operandIsValue)
+	{
+		if (patch.Enable())
+		{
+			WriteToValue(operand, value, true, NumberType_Int32);
+			return true;
+		}
+		return LoadFromAddress(operand, NumberType_Int32) == view_as<int>(value);
+	}
+
+	if (patch.Enable())
+	{
+		WriteToValue(operand, cell);
+		return true;
+	}
+	return LoadFromAddress(operand, NumberType_Int32) == view_as<int>(cell);
 }
 
 static void MemoryPatch_CTFFlameEntity_OnCollide_Falloff_Patch()
@@ -437,14 +556,15 @@ static void MemoryPatch_CTFFlameEntity_OnCollide_Falloff_Patch()
 	Address flFalloff = GetAddressOfCell(MemoryPatch_CTFFlameEntity_OnCollide_Falloff_New);
 	Address flFalloff2 = GetAddressOfCell(MemoryPatch_CTFFlameEntity_OnCollide_Falloff2_New);
 
-	if (EnablePatchOrAlreadyApplied(MemoryPatch_CTFFlameEntity_OnCollide_Falloff, flFalloff))
-		WriteToValue(MemoryPatch_CTFFlameEntity_OnCollide_Falloff.Address + view_as<Address>(4), flFalloff);
-	else
+	if (!EnableFloatPatchOrAlreadyApplied(
+			MemoryPatch_CTFFlameEntity_OnCollide_Falloff,
+			MemoryPatch_CTFFlameEntity_OnCollide_Falloff_PatchOffset,
+			MemoryPatch_CTFFlameEntity_OnCollide_Falloff_PatchIsValue,
+			flFalloff,
+			MemoryPatch_CTFFlameEntity_OnCollide_Falloff_New))
 		LogError("CTFFlameEntity_OnCollide_Falloff patch failed - using modern value");
 
-	if (EnablePatchOrAlreadyApplied(MemoryPatch_CTFFlameEntity_OnCollide_Falloff2, flFalloff2))
-		WriteToValue(MemoryPatch_CTFFlameEntity_OnCollide_Falloff2.Address + view_as<Address>(4), flFalloff2);
-	else
+	if (!EnablePatchOrAlreadyApplied(MemoryPatch_CTFFlameEntity_OnCollide_Falloff2, MemoryPatch_CTFFlameEntity_OnCollide_Falloff2_PatchOffset, flFalloff2))
 		LogError("CTFFlameEntity_OnCollide_Falloff2 patch failed - using modern value");
 }
 
@@ -460,19 +580,13 @@ static void MemoryPatch_HealingDebuff_Patch()
 		Address fl75 = GetAddressOfCell(MemoryPatch_HealDebuff_Float75);
 		Address fl25 = GetAddressOfCell(MemoryPatch_HealDebuff_Float25);
 
-		if (EnablePatchOrAlreadyApplied(MemoryPatch_ConditionGameRulesThink_HealDebuff, fl75))
-			WriteToValue(MemoryPatch_ConditionGameRulesThink_HealDebuff.Address + view_as<Address>(4), fl75);
-		else
+		if (!EnablePatchOrAlreadyApplied(MemoryPatch_ConditionGameRulesThink_HealDebuff, MemoryPatch_ConditionGameRulesThink_HealDebuff_PatchOffset, fl75))
 			LogError("ConditionGameRulesThink_HealDebuff patch failed - using modern value");
 
-		if (EnablePatchOrAlreadyApplied(MemoryPatch_CalcDamageResisted_HealDebuffShield, fl75))
-			WriteToValue(MemoryPatch_CalcDamageResisted_HealDebuffShield.Address + view_as<Address>(4), fl75);
-		else
+		if (!EnablePatchOrAlreadyApplied(MemoryPatch_CalcDamageResisted_HealDebuffShield, MemoryPatch_CalcDamageResisted_HealDebuffShield_PatchOffset, fl75))
 			LogError("CalcDamageResisted_HealDebuffShield patch failed - using modern value");
 
-		if (EnablePatchOrAlreadyApplied(MemoryPatch_CalcDamageResisted_HealDebuffCrit, fl25))
-			WriteToValue(MemoryPatch_CalcDamageResisted_HealDebuffCrit.Address + view_as<Address>(4), fl25);
-		else
+		if (!EnablePatchOrAlreadyApplied(MemoryPatch_CalcDamageResisted_HealDebuffCrit, MemoryPatch_CalcDamageResisted_HealDebuffCrit_PatchOffset, fl25))
 			LogError("CalcDamageResisted_HealDebuffCrit patch failed - using modern value");
 	}
 	else {
@@ -744,7 +858,7 @@ public Action OnPlayerRunCmd(
 public void AdjustFalloff(ConVar convar, const char[] oldValue, const char[] newValue)
 {
 	MemoryPatch_CTFFlameEntity_OnCollide_Falloff_Patch();
-	PrintToServer("Flamethrower falloff with tf_flame has been changed to %f.", Dereference(Dereference(MemoryPatch_CTFFlameEntity_OnCollide_Falloff.Address + view_as<Address>(4))));
+	PrintToServer("Flamethrower falloff with tf_flame has been changed to %f.", MemoryPatch_CTFFlameEntity_OnCollide_Falloff_New);
 }
 
 static void SetupPlayerHooks(int client)
