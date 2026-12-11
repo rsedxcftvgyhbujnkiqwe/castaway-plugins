@@ -272,7 +272,7 @@ enum struct Player {
 	int drain_victim;
 	float drain_time;
 	float rage_meter;
-	int mmmph_use_tick;
+	int mmmph_use_frame;
 	float weapon_switch_time;
 	bool deny_metal_collection;
 	int bazaar_shot;
@@ -1754,6 +1754,17 @@ public void OnGameFrame() {
 					}
 				}
 
+				if (TF2_GetPlayerClass(idx) == TFClass_Pyro) {
+					// release phlog has no rage earn cooldown
+					if (
+						GetItemVariant(Wep_Phlogistinator) == 1 &&
+						TF2_IsPlayerInCondition(idx, TFCond_CritMmmph) &&
+						GetEntPropFloat(idx, Prop_Send, "m_flRageMeter") <= 0.0
+					) {
+						SetEntPropFloat(idx, Prop_Send, "m_flNextRageEarnTime", GetGameTime());
+					}
+				}
+
 				if (TF2_GetPlayerClass(idx) == TFClass_Heavy) {
 					{
 						// buffalo steak damage taken minicrits
@@ -2340,7 +2351,7 @@ Action OnAddCondition(int client, TFCond &condition, float &time, int &provider)
 				condition == TFCond_CritMmmph &&
 				GetEntPropFloat(client, Prop_Send, "m_flRageMeter") == 100.0
 			) {
-				players[client].mmmph_use_tick = GetGameTickCount();
+				players[client].mmmph_use_frame = GetGameTickCount();
 
 				// Refill health on mmmph activation
 				int health_max = SDKCall(sdkcall_GetMaxHealth, client);
@@ -2352,22 +2363,22 @@ Action OnAddCondition(int client, TFCond &condition, float &time, int &provider)
 			if (
 				GetItemVariant(Wep_Phlogistinator) < 3 &&
 				TF2_IsPlayerInCondition(client, TFCond_CritMmmph) &&
-				players[client].mmmph_use_tick == GetGameTickCount() &&
+				players[client].mmmph_use_frame == GetGameTickCount() &&
 				FloatAbs(2.6 - time) < 0.01
 			) {
-				// increase condition time to 3s, TF2 normally applies 2.6s
-				time = 3.0;
-
-				// replace invuln with 75% damage resist
+				// replace invuln with old defense buff
 				if (condition == TFCond_UberchargedCanteen) {
 					condition = TFCond_DefenseBuffMmmph;
-					// 90% damage reduction for release and march variants handled in OnTakeDamageAlive
+
+					// increase condition time to 3s, TF2 normally applies 2.6s
+					time = 3.0;
+					return Plugin_Changed;
 				}
-				// Prevent knockback immunity
+				// remove knockback immunity
 				if (condition == TFCond_MegaHeal) {
-					condition = TFCond_InHealRadius; // re-add healing circle visual effect
+					players[client].mmmph_use_frame = 0;
+					return Plugin_Handled;
 				}
-				return Plugin_Changed;
 			}
 		}
 	}
@@ -2810,7 +2821,7 @@ public void ApplyRevertsToItem(int entity) {
 				TF2Attrib_SetByDefIndex(entity, 1, 0.90); // -10% damage penalty
 			}
 			case 1: {
-				TF2Attrib_SetByDefIndex(entity, 357, 1.30); // +30% buff duration (hidden)
+				TF2Attrib_SetByDefIndex(entity, 357, 1.20); // +20% buff duration (hidden)
 			}
 			// full health on taunt, MMMPH meter reduction, and defense buff handled elsewhere
 		}}
