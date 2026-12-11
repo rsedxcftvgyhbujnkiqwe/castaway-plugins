@@ -1186,7 +1186,7 @@
 	}
 	"Sleeper_PreGM"
 	{
-		"fi"	"Ennen Gun Mettleä: peitä kohde Jaratella 8 sekunniksi latauksen yli 50%%, ei pääosumabonuksia"
+		"fi"	"Ennen Gun Mettleä: peitä kohde Jaratella 8 sekunniksi ladatuilla osumilla, ei pääosumabonuksia"
 	}
 	"TankBuster_Release"
 	{

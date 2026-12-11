@@ -1190,7 +1190,7 @@
 	}
 	"Sleeper_PreGM"
 	{
-		"en"	"Reverted to pre-gunmettle, apply jarate for 8 secs when above 50%% charge to target, no headshot bonuses"
+		"en"	"Reverted to pre-gunmettle, apply Jarate for 8 seconds on charged shots, no headshot bonuses"
 	}
 	"TankBuster_Release"
 	{
