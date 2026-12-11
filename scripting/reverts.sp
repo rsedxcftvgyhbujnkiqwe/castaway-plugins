@@ -401,17 +401,24 @@ MemoryPatch patch_RevertIronBomber_PipeHitbox;
 
 float g_flMadMilkHealTarget = 0.75;
 MemoryPatch patch_RevertMadMilk_ChgFloatAddr;
+Address MadMilk_PatchOffset;
 
 float g_flWranglerSpreadTarget = 0.01745;
 MemoryPatch patch_RevertWranglerSpreadCone_X; // windows
 MemoryPatch patch_RevertWranglerSpreadCone_Y;
 MemoryPatch patch_RevertWranglerSpreadCone_Z;
 MemoryPatch patch_RevertWranglerSpreadCone_SSE; // linux
+Address Wrangler_PatchOffset_X;
+Address Wrangler_PatchOffset_Y;
+Address Wrangler_PatchOffset_Z;
+Address Wrangler_PatchOffset_SSE;
 
 float g_flSteakCapTarget = 10.0; // arbitrary
 float g_flSteakBoostTarget = 1.35;
 MemoryPatch patch_RevertSteakCapValue;
 MemoryPatch patch_RevertSteakBoostValue;
+Address SteakCap_PatchOffset;
+Address SteakBoost_PatchOffset;
 
 ConVar cvar_dropped_weapon_enable;
 MemoryPatch patch_DroppedWeapon;
@@ -1000,13 +1007,18 @@ public void OnPluginStart() {
 		dhook_CTFLunchBox_ApplyBiteEffects = DynamicDetour.FromConf(conf, "CTFLunchBox::ApplyBiteEffects");
 		dhook_CTFPlayer_PickupWeaponFromOther = DynamicDetour.FromConf(conf, "CTFPlayer::PickupWeaponFromOther");
 		dhook_CTFDroppedWeapon_ChargeLevelDegradeThink = DynamicDetour.FromConf(conf, "CTFDroppedWeapon::ChargeLevelDegradeThink");
-		dhook_CTFPlayerShared_StunPlayer = DynamicDetour.FromConf(conf, "CTFPlayerShared::StunPlayer");
-		dhook_CTFPlayerShared_AddCond = DynamicDetour.FromConf(conf, "CTFPlayerShared::AddCond");
-		dhook_CTFPlayerShared_RemoveCond = DynamicDetour.FromConf(conf, "CTFPlayerShared::RemoveCond");
 		dhook_CTFPlayer_ApplyPunchImpulseX = DynamicDetour.FromConf(conf, "CTFPlayer::ApplyPunchImpulseX");
 		dhook_CTFPlayer_ApplyPushFromDamage = DynamicDetour.FromConf(conf, "CTFPlayer::ApplyPushFromDamage");
 		dhook_CTFPlayer_ApplyAbsVelocityImpulse = DynamicDetour.FromConf(conf, "CTFPlayer::ApplyAbsVelocityImpulse");
 		dhook_CTFProjectile_EnergyRing_ShouldPenetrate = DynamicDetour.FromConf(conf, "CTFProjectile_EnergyRing::ShouldPenetrate");
+
+		// load these from sm gamedata, the reverts gamedata holds the function definitions
+		GameData smconf = new GameData("sm-tf2.games");
+		if (smconf == null) SetFailState("Failed to load sm-tf2.games conf");
+		dhook_CTFPlayerShared_StunPlayer = DynamicDetour.FromConf(smconf, "CTFPlayerShared::StunPlayer");
+		dhook_CTFPlayerShared_AddCond = DynamicDetour.FromConf(smconf, "CTFPlayerShared::AddCond");
+		dhook_CTFPlayerShared_RemoveCond = DynamicDetour.FromConf(smconf, "CTFPlayerShared::RemoveCond");
+		delete smconf;
 
 		#define VALIDATE_OFFSET(%1) hook_fail |= ValidateOffset(#%1, %1)
 
@@ -1053,6 +1065,26 @@ public void OnPluginStart() {
 			patch_DroppedWeapon = MemoryPatch.CreateFromConf(conf, "CTFPlayer::DropAmmoPack");
 			dhook_CTFDroppedWeapon_Create = DynamicDetour.FromConf(conf, "CTFDroppedWeapon::Create");
 			dhook_CTFAmmoPack_MakeHolidayPack = DynamicDetour.FromConf(conf, "CTFAmmoPack::MakeHolidayPack");
+
+			MadMilk_PatchOffset = view_as<Address>(conf.GetOffset("MadMilk_PatchOffset"));
+			SteakCap_PatchOffset = view_as<Address>(conf.GetOffset("SteakCap_PatchOffset"));
+			SteakBoost_PatchOffset = view_as<Address>(conf.GetOffset("SteakBoost_PatchOffset"));
+
+			VALIDATE_OFFSET(MadMilk_PatchOffset);
+			VALIDATE_OFFSET(SteakCap_PatchOffset);
+			VALIDATE_OFFSET(SteakBoost_PatchOffset);
+
+			if (operatingSystem == WINDOWS) {
+				Wrangler_PatchOffset_X = view_as<Address>(conf.GetOffset("Wrangler_PatchOffset_X"));
+				Wrangler_PatchOffset_Y = view_as<Address>(conf.GetOffset("Wrangler_PatchOffset_Y"));
+				Wrangler_PatchOffset_Z = view_as<Address>(conf.GetOffset("Wrangler_PatchOffset_Z"));
+				VALIDATE_OFFSET(Wrangler_PatchOffset_X);
+				VALIDATE_OFFSET(Wrangler_PatchOffset_Y);
+				VALIDATE_OFFSET(Wrangler_PatchOffset_Z);
+			} else {
+				Wrangler_PatchOffset_SSE = view_as<Address>(conf.GetOffset("Wrangler_PatchOffset_SSE"));
+				VALIDATE_OFFSET(Wrangler_PatchOffset_SSE);
+			}
 		}
 
 		delete conf;
@@ -1351,7 +1383,7 @@ void ToggleMemoryPatchReverts(bool enable, int wep_enum) {
 		case Wep_MadMilk: {
 			if (enable) {
 				if (patch_RevertMadMilk_ChgFloatAddr.Enable()) {
-					StoreToAddress(patch_RevertMadMilk_ChgFloatAddr.Address + view_as<Address>(4), GetAddressOfCell(g_flMadMilkHealTarget), NumberType_Int32);
+					StoreToAddress(patch_RevertMadMilk_ChgFloatAddr.Address + MadMilk_PatchOffset, GetAddressOfCell(g_flMadMilkHealTarget), NumberType_Int32);
 				}
 			} else {
 				patch_RevertMadMilk_ChgFloatAddr.Disable();
@@ -1368,17 +1400,17 @@ void ToggleMemoryPatchReverts(bool enable, int wep_enum) {
 			if (enable && GetItemVariant(Wep_Wrangler) == 2) {
 				if (operatingSystem == WINDOWS) {
 					if (patch_RevertWranglerSpreadCone_X.Enable()) {
-						StoreToAddress(patch_RevertWranglerSpreadCone_X.Address + view_as<Address>(6), g_flWranglerSpreadTarget, NumberType_Int32);
+						StoreToAddress(patch_RevertWranglerSpreadCone_X.Address + Wrangler_PatchOffset_X, g_flWranglerSpreadTarget, NumberType_Int32);
 					}
 					if (patch_RevertWranglerSpreadCone_Y.Enable()) {
-						StoreToAddress(patch_RevertWranglerSpreadCone_Y.Address + view_as<Address>(3), g_flWranglerSpreadTarget, NumberType_Int32);
+						StoreToAddress(patch_RevertWranglerSpreadCone_Y.Address + Wrangler_PatchOffset_Y, g_flWranglerSpreadTarget, NumberType_Int32);
 					}
 					if (patch_RevertWranglerSpreadCone_Z.Enable()) {
-						StoreToAddress(patch_RevertWranglerSpreadCone_Z.Address + view_as<Address>(3), g_flWranglerSpreadTarget, NumberType_Int32);
+						StoreToAddress(patch_RevertWranglerSpreadCone_Z.Address + Wrangler_PatchOffset_Z, g_flWranglerSpreadTarget, NumberType_Int32);
 					}
 				} else {
 					if (patch_RevertWranglerSpreadCone_SSE.Enable()) {
-						StoreToAddress(patch_RevertWranglerSpreadCone_SSE.Address + view_as<Address>(4), GetAddressOfCell(g_flWranglerSpreadTarget), NumberType_Int32);
+						StoreToAddress(patch_RevertWranglerSpreadCone_SSE.Address + Wrangler_PatchOffset_SSE, GetAddressOfCell(g_flWranglerSpreadTarget), NumberType_Int32);
 					}
 				}
 			} else {
@@ -1394,11 +1426,11 @@ void ToggleMemoryPatchReverts(bool enable, int wep_enum) {
 		case Wep_BuffaloSteak: {
 			if (enable) {
 				if (patch_RevertSteakBoostValue.Enable()) {
-					StoreToAddress(patch_RevertSteakBoostValue.Address + view_as<Address>(4), GetAddressOfCell(g_flSteakBoostTarget), NumberType_Int32);
+					StoreToAddress(patch_RevertSteakBoostValue.Address + SteakBoost_PatchOffset, GetAddressOfCell(g_flSteakBoostTarget), NumberType_Int32);
 				}
 				if (GetItemVariant(Wep_BuffaloSteak) == 1) {
 					if (patch_RevertSteakCapValue.Enable()) {
-						StoreToAddress(patch_RevertSteakCapValue.Address + view_as<Address>(4), GetAddressOfCell(g_flSteakCapTarget), NumberType_Int32);
+						StoreToAddress(patch_RevertSteakCapValue.Address + SteakCap_PatchOffset, GetAddressOfCell(g_flSteakCapTarget), NumberType_Int32);
 					}
 				} else {
 					patch_RevertSteakCapValue.Disable();
