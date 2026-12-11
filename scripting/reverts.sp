@@ -1859,7 +1859,7 @@ public void OnGameFrame() {
 												!TF2_IsPlayerInCondition(patient, resistance)
 											) {
 												int chunks = cvar_ref_weapon_medigun_resist_num_chunks.IntValue;
-												timer = chunks > 0 ? VaccinatorReleaseRate(idx) / float(chunks) : 2.0;
+												timer = chunks > 0 ? UberchargeReleaseRate(idx) / float(chunks) : 2.0;
 												TF2_AddCondition(patient, resistance, timer, idx);
 											}
 											entities[weapon].patient = patient;
@@ -2101,9 +2101,16 @@ public void OnClientPutInServer(int client) {
 }
 
 public void OnClientDisconnect(int client) {
-	int weapon = GetPlayerWeaponSlot(client, TFWeaponSlot_Secondary);
-	if (weapon > 0) {
-		EndVaccinatorBubble(weapon, client);
+	if (GetItemVariant(Wep_Vaccinator) == 1) {
+		// vanilla grants the deployed resist for a fixed duration and never removes it when the release ends,
+		// so a medic leaving mid-bubble would leave the patient with a resist whose provider is gone.
+		int weapon = GetPlayerWeaponSlot(client, TFWeaponSlot_Secondary);
+		if (
+			weapon > 0 &&
+			HasEntProp(weapon, Prop_Send, "m_nChargeResistType")
+		) {
+			EndVaccinatorBubble(weapon, client);
+		}
 	}
 }
 
@@ -3128,19 +3135,24 @@ public void ApplyRevertsToItem(int entity) {
 			TF2Attrib_SetByDefIndex(entity, 1, 0.65); // -35% damage penalty
 			TF2Attrib_SetByDefIndex(entity, 149, 8.0); // On Hit: Bleed for 8 seconds
 		}}
-		case 998: { switch (GetItemVariant(Wep_Vaccinator)) {
-			case 0: { // Pre-Tough Break
+		case 998: {
+			// common
+			if (ItemIsEnabled(Wep_Vaccinator)) {
 				TF2Attrib_SetByDefIndex(entity, 10, 1.50); // +50% ÜberCharge rate
-				TF2Attrib_SetByDefIndex(entity, 739, 0.34); // -66% ÜberCharge rate on Overhealed patients
 			}
-			case 1: { // Pre-Gun Mettle
-				TF2Attrib_SetByDefIndex(entity, 10, 1.50); // +50% ÜberCharge rate
-				TF2Attrib_SetByDefIndex(entity, 509, 0.03); // medigun crit bullet percent bar deplete
-				TF2Attrib_SetByDefIndex(entity, 510, 0.75); // medigun crit blast percent bar deplete
-				TF2Attrib_SetByDefIndex(entity, 511, 0.01); // medigun crit fire percent bar deplete
-				TF2Attrib_SetByDefIndex(entity, 739, 1.00); // -0% ÜberCharge rate on Overhealed patients
+			// specific
+			switch (GetItemVariant(Wep_Vaccinator)) {
+				case 0: { // Pre-Tough Break
+					TF2Attrib_SetByDefIndex(entity, 739, 0.34); // -66% ÜberCharge rate on Overhealed patients
+				}
+				case 1: { // Pre-Gun Mettle
+					TF2Attrib_SetByDefIndex(entity, 509, 0.03); // medigun crit bullet percent bar deplete
+					TF2Attrib_SetByDefIndex(entity, 510, 0.75); // medigun crit blast percent bar deplete
+					TF2Attrib_SetByDefIndex(entity, 511, 0.01); // medigun crit fire percent bar deplete
+					TF2Attrib_SetByDefIndex(entity, 739, 1.00); // -0% ÜberCharge rate on Overhealed patients
+				}
 			}
-		}}
+		}
 		case 173: { if (ItemIsEnabled(Wep_VitaSaw)) {
 			TF2Attrib_SetByDefIndex(entity, 188, 20.0); // preserve ubercharge (doesn't work)
 			TF2Attrib_SetByDefIndex(entity, 811, 0.0); // ubercharge preserved on spawn max
@@ -5053,7 +5065,7 @@ void SDKHookCB_WeaponSwitchPost(int client, int weapon) {
 			float remaining = (
 				GetEntPropFloat(weapon, Prop_Send, "m_flChargeLevel") -
 				GetEntDataFloat(weapon, CWeaponMedigun_m_flEndResistCharge)
-			) * VaccinatorReleaseRate(client);
+			) * UberchargeReleaseRate(client);
 
 			if (remaining > 0.0) {
 				TFCond resistance = TFCond_UberBulletResist + view_as<TFCond>(GetEntProp(weapon, Prop_Send, "m_nChargeResistType"));
@@ -5853,7 +5865,10 @@ void VaccinatorHealOnMatchedDamage(int victim, TFCond deployed, TFCond passive, 
 
 void VaccinatorHandleCrits(int victim, TFCond deployed, TFCond passive, const char[] drain_attrib) {
 	bool deployed_active = TF2_IsPlayerInCondition(victim, deployed);
-	if (deployed_active || TF2_IsPlayerInCondition(victim, passive)) {
+	if (
+		deployed_active ||
+		TF2_IsPlayerInCondition(victim, passive)
+	) {
 		TFCond resist = deployed_active ? deployed : passive;
 		int provider = TF2Util_GetPlayerConditionProvider(victim, resist);
 
@@ -5861,14 +5876,17 @@ void VaccinatorHandleCrits(int victim, TFCond deployed, TFCond passive, const ch
 			int medigun = GetPlayerWeaponSlot(provider, TFWeaponSlot_Secondary);
 			if (
 				medigun > 0 &&
-				GetEntProp(medigun, Prop_Send, "m_iItemDefinitionIndex") == 998
+				HasEntProp(medigun, Prop_Send, "m_flChargeLevel") &&
+				TF2Attrib_HookValueInt(MEDIGUN_STANDARD, "set_weapon_mode", medigun) == MEDIGUN_RESIST
 			) {
 				if (deployed_active) {
+					// crits drain charge by the resist-specific value (medigun_crit_*_percent_bar_deplete)
 					float drain = TF2Attrib_HookValueFloat(0.0, drain_attrib, provider);
 					float charge = GetEntPropFloat(medigun, Prop_Send, "m_flChargeLevel");
 					SetEntPropFloat(medigun, Prop_Send, "m_flChargeLevel", floatMax(charge - drain, 0.0));
 				}
 				else if (GetEntPropFloat(medigun, Prop_Send, "m_flChargeLevel") > 0.0) {
+					// 100% crit resistance on passive resist
 					TF2Attrib_AddCustomPlayerAttribute(victim, "dmg taken from crit increased", 0.0, 0.001);
 				}
 			}
@@ -5876,7 +5894,7 @@ void VaccinatorHandleCrits(int victim, TFCond deployed, TFCond passive, const ch
 	}
 }
 
-float VaccinatorReleaseRate(int owner) {
+float UberchargeReleaseRate(int owner) {
 	float rate = cvar_ref_weapon_medigun_chargerelease_rate.FloatValue;
 	if (owner >= 1 && owner <= MaxClients) {
 		rate = TF2Attrib_HookValueFloat(rate, "add_uber_time", owner);
@@ -5885,11 +5903,6 @@ float VaccinatorReleaseRate(int owner) {
 }
 
 void EndVaccinatorBubble(int medigun, int medic) {
-	// callers can hand us any secondary weapon (disconnect), so bail on anything that isn't a
-	// medigun before touching its resist props
-	if (!HasEntProp(medigun, Prop_Send, "m_nChargeResistType"))
-		return;
-
 	// no early out on patient == -1: a bubble deployed and ended in the same frame (deploy then
 	// death) is never seen by the per-frame pass, so the sweep must not depend on that tracking
 	entities[medigun].patient = -1;
@@ -7354,6 +7367,12 @@ MRESReturn DHookCallback_CTFProjectile_EnergyRing_ShouldPenetrate_Pre(int entity
 
 MRESReturn DHookCallback_CWeaponMedigun_SecondaryAttack_Pre(int entity) {
 	cvar_ref_weapon_vaccinator_resist_duration.RestoreDefault();
+
+	// pre-GM: the bubble lasts as long as one chunk takes to drain, not chargerelease_rate.
+	// vanilla reads this convar inside SecondaryAttack, so retime it for the deploy about to
+	// run (the periodic convar pass restores it).
+	// m_bChargeRelease == 0: only retime when a chunk can actually start, so a denied press
+	// can't retime the bubble already out.
 	if (
 		GetItemVariant(Wep_Vaccinator) == 1 &&
 		GetEntProp(entity, Prop_Send, "m_bChargeRelease", 1) == 0 &&
@@ -7370,21 +7389,32 @@ MRESReturn DHookCallback_CWeaponMedigun_SecondaryAttack_Pre(int entity) {
 }
 
 MRESReturn DHookCallback_CWeaponMedigun_SecondaryAttack_Post(int entity) {
+	// finish the deploy Pre retimed: vanilla grants the resist, subtracts a whole chunk and
+	// leaves m_bChargeRelease false. re-enable the release so the game drains that chunk over
+	// its duration.
 	if (
 		GetItemVariant(Wep_Vaccinator) == 1 &&
 		TF2Attrib_HookValueInt(MEDIGUN_STANDARD, "set_weapon_mode", entity) == MEDIGUN_RESIST
 	) {
+		// vanilla sets this on the press and only clears it when attack2 is released; left set,
+		// the drain takes its "burn straight into the next bar" branch and keeps draining without
+		// granting a new resist. clear it so the chunk ends at the boundary Post just set.
 		SetEntData(entity, CWeaponMedigun_m_bAttack2Down, false, 1);
 
+		// vanilla stamps this on a real deploy only, so equality means this call deployed.
 		if (GetEntDataFloat(entity, CWeaponMedigun_m_flReleaseStartedAt) == GetGameTime()) {
 			int num_chunks = cvar_ref_weapon_medigun_resist_num_chunks.IntValue;
 			if (num_chunks <= 0)
 				num_chunks = 4;
 
+			// undo the chunk vanilla subtracted and round to a chunk boundary, so the release
+			// spans exactly one whole chunk.
 			float chunk = 1.0 / float(num_chunks);
 			float charge = GetEntPropFloat(entity, Prop_Send, "m_flChargeLevel") + chunk;
 			charge = float(RoundToFloor(charge / chunk)) * chunk;
 			SetEntPropFloat(entity, Prop_Send, "m_flChargeLevel", charge);
+
+			// the release ends when the bar reaches this boundary.
 			SetEntDataFloat(entity, CWeaponMedigun_m_flEndResistCharge, charge - chunk);
 			SetEntProp(entity, Prop_Send, "m_bChargeRelease", true, 1);
 		}
@@ -7393,14 +7423,20 @@ MRESReturn DHookCallback_CWeaponMedigun_SecondaryAttack_Post(int entity) {
 }
 
 MRESReturn DHookCallback_CWeaponMedigun_WeaponReset_Pre(int entity) {
+	// WeaponReset runs on spawn/resupply, loadout changes and round restarts, and wipes the
+	// charge-release state before clamping the bar to the level the game decided to preserve.
+	// end the bubble first: vanilla never removes the resist it granted, so the patient would
+	// otherwise keep it while the medic's release state is cleared underneath.
 	int owner = GetEntityOwner(entity);
 	if (
+		GetItemVariant(Wep_Vaccinator) == 1 &&
 		entities[entity].patient != -1 &&
 		owner >= 1 && owner <= MaxClients
 	) {
 		EndVaccinatorBubble(entity, owner);
 	}
 	entities[entity].prev_charge = 0.0;
+	// Vita-Saw: cache the pre-clamp charge, Post restores it after vanilla has thrown it away.
 	if (
 		ItemIsEnabled(Wep_VitaSaw) &&
 		GameRules_GetRoundState() == RoundState_RoundRunning
