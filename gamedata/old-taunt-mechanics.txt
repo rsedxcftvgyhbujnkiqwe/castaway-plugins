@@ -23,7 +23,7 @@
 		{
 			"CTFPlayer.m_flTauntNextStartTime"
 			{
-				"linux"		"8524"
+				"linux"		"8528"
 				"windows"	"8516"
 			}
 		}
