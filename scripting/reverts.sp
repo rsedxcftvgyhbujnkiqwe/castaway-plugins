@@ -2049,6 +2049,7 @@ public void OnGameFrame() {
 				// reset if player is dead
 				players[idx].scout_airdash_value = 0;
 				players[idx].scout_airdash_count = 0;
+				players[idx].old_health = -1;
 				players[idx].is_under_hype = false;
 				players[idx].holding_jump = false;
 				players[idx].deny_metal_collection = false;
@@ -3075,24 +3076,23 @@ public void ApplyRevertsToItem(int entity) {
 				TF2Attrib_SetByDefIndex(entity, 551, 1.0); // special taunt
 			}
 		}
-		case 265: { switch (GetItemVariant(Wep_StickyJumper)) {
-			case 0: { // StkJumper_Pre2013 (Pyromania Update version)
-				TF2Attrib_SetByDefIndex(entity, 89, 0.0); // max pipebombs decreased
+		case 265: {
+			// common
+			if (ItemIsEnabled(Wep_StickyJumper)) {
+				TF2Attrib_SetByDefIndex(entity, 89, 0.0); // -0 max stickybombs out
 			}
-			case 1: { // StkJumper_Pre2013_Intel (Manniversary Update version)
-				TF2Attrib_SetByDefIndex(entity, 89, 0.0); // max pipebombs decreased
+			// specific
+			if (GetItemVariant(Wep_StickyJumper) >= 1) {
 				TF2Attrib_SetByDefIndex(entity, 400, 0.0); // cannot_pick_up_intelligence
 			}
-			case 2: { // StkJumper_Pre2011 (December 22, 2010 version)
+			if (GetItemVariant(Wep_StickyJumper) == 2) {
 				TF2Attrib_SetByDefIndex(entity, 15, 1.0); // crit mod disabled
-				TF2Attrib_SetByDefIndex(entity, 61, 2.00); // 100% fire damage vulnerability on wearer
-				TF2Attrib_SetByDefIndex(entity, 65, 2.00); // 100% explosive damage vulnerability on wearer
-				TF2Attrib_SetByDefIndex(entity, 67, 2.00); // 100% bullet damage vulnerability on wearer
-				TF2Attrib_SetByDefIndex(entity, 89, 0.0); // max pipebombs decreased
-				TF2Attrib_SetByDefIndex(entity, 207, 0.0); // remove self blast dmg; blast dmg to self increased (only works for the weapon itself)
-				TF2Attrib_SetByDefIndex(entity, 400, 0.0); // cannot_pick_up_intelligence
+				TF2Attrib_SetByDefIndex(entity, 61, 2.0); // 100% fire damage vulnerability on wearer
+				TF2Attrib_SetByDefIndex(entity, 65, 2.0); // 100% explosive damage vulnerability on wearer
+				TF2Attrib_SetByDefIndex(entity, 67, 2.0); // 100% bullet damage vulnerability on wearer
+				TF2Attrib_SetByDefIndex(entity, 181, 2.0); // no self blast dmg (mode 2 to tank all self blast damage)
 			}
-		}}
+		}
 		case 131, 1144: { if (ItemIsEnabled(Wep_CharginTarge)) {
 			TF2Attrib_SetByDefIndex(entity, 64, 0.6); // dmg taken from blast reduced
 			TF2Attrib_SetByDefIndex(entity, 527, 1.0); // afterburn immunity
@@ -4815,42 +4815,36 @@ Action SDKHookCB_OnTakeDamageAlive(
 		{
 			if (
 				victim == attacker &&
-				damage > 0 &&
+				damage > 0.0 &&
 				damage_type & DMG_BLAST != 0
 			) {
 				if (
-					// Kamikaze taunt tanking for all Rocket Jumper variants
-					(ItemIsEnabled(Wep_RocketJumper) &&
-					player_weapons[victim][Wep_RocketJumper] &&
-					damage_custom == TF_CUSTOM_TAUNT_GRENADE) ||
-					// All self blast damage tanking for some Rocket Jumper and Sticky Jumper variants
-					(GetItemVariant(Wep_RocketJumper) >= 1 &&
-					player_weapons[victim][Wep_RocketJumper]) ||
-					(GetItemVariant(Wep_StickyJumper) >= 2 &&
-					player_weapons[victim][Wep_StickyJumper])
+					ItemIsEnabled(Wep_RocketJumper) && player_weapons[victim][Wep_RocketJumper] ||
+					ItemIsEnabled(Wep_StickyJumper) && player_weapons[victim][Wep_StickyJumper]
 				) {
-					players[victim].old_health = GetClientHealth(victim);
-					SetEntityHealth(victim, 500);
+					int no_self_blast_dmg = TF2Attrib_HookValueInt(0, "no_self_blast_dmg", victim);
+					if (
+						no_self_blast_dmg == 1 && damage_custom == TF_CUSTOM_PRACTICE_STICKY ||
+						no_self_blast_dmg == 2
+					) {
+						// prevent self blast damage for jumpers (modifying health also restores hurt sounds/effects)
+						players[victim].old_health = GetClientHealth(victim);
+						SetEntityHealth(victim, players[victim].old_health + 2 * RoundFloat(damage));
+					}
 				}
 
 				if (damage_custom == TF_CUSTOM_TAUNT_GRENADE) {
-					if (
+					if (GetItemVariant(Wep_Pickaxe) >= 1) {
 						// Grenade Kamikaze taunt self-damage reduction from modern 320 self-damage to historical 256 self-damage
 						// The Soldier does not always survive this due to explosive damage jankiness
 						// Historically, this was also the case, this old bug in particular did not work 100% of the time.
 						// This is because this bug relies on the old taunt-switch bug (get healed by a Medic, taunt with pickaxe, then quickswitch to get healed)
-						GetItemVariant(Wep_Pickaxe) >= 1 &&
-						player_weapons[victim][Wep_Pickaxe]
-					) {
 						damage *= 0.80;
 						returnValue = Plugin_Changed;
 					}
-					if (
-						// Kamikaze taunt tanking when release Gunboats are equipped
-						ItemIsEnabled(Wep_Gunboats) &&
-						player_weapons[victim][Wep_Gunboats]
-					) {
-						damage *= TF2Attrib_HookValueFloat(1.0, "rocket_jump_dmg_reduction", victim);
+					if (ItemIsEnabled(Wep_Gunboats)) {
+						// Kamikaze taunt tanking when release Gunboats are enabled
+						damage = TF2Attrib_HookValueFloat(damage, "rocket_jump_dmg_reduction", victim);
 						returnValue = Plugin_Changed;
 					}
 				}
@@ -4938,20 +4932,12 @@ void SDKHookCB_OnTakeDamagePost(
 		if (
 			victim == attacker &&
 			damage > 0.0 &&
-			damage_type & DMG_BLAST != 0
+			damage_type & DMG_BLAST != 0 &&
+			players[victim].old_health > 0
 		) {
-			if (
-				(ItemIsEnabled(Wep_RocketJumper) &&
-				player_weapons[victim][Wep_RocketJumper] &&
-				damage_custom == TF_CUSTOM_TAUNT_GRENADE) ||
-				(GetItemVariant(Wep_RocketJumper) >= 1 &&
-				player_weapons[victim][Wep_RocketJumper]) ||
-				(GetItemVariant(Wep_StickyJumper) >= 2 &&
-				player_weapons[victim][Wep_StickyJumper])
-			) {
-				// Restore health after tanking self blast damage
-				SetEntityHealth(victim, players[victim].old_health);
-			}
+			// Restore health after tanking self blast damage
+			SetEntityHealth(victim, players[victim].old_health);
+			players[victim].old_health = -1;
 		}
 
 		if (weapon > MaxClients) {
