@@ -290,6 +290,7 @@ enum struct Player {
 	int no_effect_stun_frame;
 	int circuit_collected_entcount;
 	int minisentry_hit_frame;
+	int dalokohs_frame;
 }
 
 enum struct Entity {
@@ -1220,7 +1221,6 @@ public void OnPluginStart() {
 	dhook_CTFPlayerShared_AddToSpyCloakMeter.Enable(Hook_Pre, DHookCallback_CTFPlayerShared_AddToSpyCloakMeter_Pre);
 	dhook_CWeaponMedigun_FindAndHealTargets.Enable(Hook_Pre, DHookCallback_CWeaponMedigun_FindAndHealTargets_Pre);
 	dhook_CTFLunchBox_ApplyBiteEffects.Enable(Hook_Pre, DHookCallback_CTFLunchBox_ApplyBiteEffects_Pre);
-	dhook_CTFLunchBox_ApplyBiteEffects.Enable(Hook_Post, DHookCallback_CTFLunchBox_ApplyBiteEffects_Post);
 	dhook_CTFPlayer_PickupWeaponFromOther.Enable(Hook_Post, DHookCallback_CTFPlayer_PickupWeaponFromOther_Post);
 	dhook_CTFDroppedWeapon_ChargeLevelDegradeThink.Enable(Hook_Pre, DHookCallback_CTFDroppedWeapon_ChargeLevelDegradeThink_Pre);
 	dhook_CTFPlayerShared_StunPlayer.Enable(Hook_Pre, DHookCallback_CTFPlayerShared_StunPlayer_Pre);
@@ -6842,32 +6842,13 @@ MRESReturn DHookCallback_CWeaponMedigun_FindAndHealTargets_Pre(int entity) {
 
 MRESReturn DHookCallback_CTFLunchBox_ApplyBiteEffects_Pre(int entity, DHookParam parameters) {
 	int client = parameters.Get(1);
-	if (
-		client >= 1 &&
-		client <= MaxClients
-	) {
-		players[client].old_health = GetClientHealth(client);
-	}
-	return MRES_Ignored;
-}
-
-MRESReturn DHookCallback_CTFLunchBox_ApplyBiteEffects_Post(int entity, DHookParam parameters) {
 	int lunchbox_type = TF2Attrib_HookValueInt(0, "set_weapon_mode", entity);
-	int client = parameters.Get(1);
 	if (
-		GetItemVariant(Wep_Dalokohs) == 0 &&
-		(lunchbox_type == LUNCHBOX_CHOCOLATE_BAR || lunchbox_type == LUNCHBOX_FISHCAKE) &&
-		client >= 1 &&
-		client <= MaxClients
+		ItemIsEnabled(Wep_Dalokohs) &&
+		client >= 1 && client <= MaxClients &&
+		(lunchbox_type == LUNCHBOX_CHOCOLATE_BAR || lunchbox_type == LUNCHBOX_FISHCAKE)
 	) {
-		int health_cur = GetClientHealth(client);
-		int health_gained = health_cur - players[client].old_health;
-		if (health_gained < 25) {
-			int heal_amt = intMin(25 - health_gained, 400 - health_cur);
-			if (heal_amt > 0) {
-				TF2Util_TakeHealth(client, float(heal_amt), TAKEHEALTH_IGNORE_MAXHEALTH);
-			}
-		}
+		players[client].dalokohs_frame = GetGameTickCount();
 	}
 	return MRES_Ignored;
 }
@@ -7437,8 +7418,21 @@ MRESReturn DHookCallback_CTFPlayer_Event_KilledOther_Post(int client, DHookParam
 }
 
 MRESReturn DHookCallback_CTFPlayer_TakeHealth_Pre(int client, DHookReturn returnValue, DHookParam parameters) {
+	float heal;
 	int flags;
 	if (IsClientInGame(client)) {
+		if (
+			ItemIsEnabled(Wep_Dalokohs) &&
+			players[client].dalokohs_frame == GetGameTickCount()
+		) {
+			players[client].dalokohs_frame = 0;
+
+			heal = floatMin(25.0, 400.0 - float(GetClientHealth(client)));
+			heal = floatMax(heal, 0.0);
+			parameters.Set(1, heal);
+			parameters.Set(2, parameters.Get(2) | TAKEHEALTH_IGNORE_MAXHEALTH);
+			return MRES_ChangedHandled;
+		}
 		if (
 			ItemIsEnabled(Wep_Zatoichi) &&
 			players[client].zatoichi_frame == GetGameTickCount()
