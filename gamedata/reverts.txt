@@ -338,7 +338,7 @@
 			"CTFPlayer.m_flTauntNextStartTime"
 			{
 				"windows"	"8516"
-				"linux"		"8524"
+				"linux"		"8528"
 			}
 			"CTakeDamageInfo.m_hWeapon"
 			{
