@@ -330,6 +330,10 @@
 	{
 		"en"	"Flying Guillotine"
 	}
+	"fan"
+	{
+		"en"	"Force-a-Nature"
+	}
 	"gasjockey"
 	{
 		"en"	"Gas Jockey's Gear"
@@ -855,6 +859,10 @@
 	"Guillotine_PreJI"
 	{
 		"en"	"Reverted to pre-inferno, crit vs stunned players, long-range hits mini-crit instead of reducing recharge time"
+	}
+	"FaN_PreClassless"
+	{
+		"en"	"Reverted to pre-Classless Update, knockback uses a fixed force with no minimum damage requirement, can juggle enemies, old force-jumping"
 	}
 	"GasJockey_Release"
 	{
