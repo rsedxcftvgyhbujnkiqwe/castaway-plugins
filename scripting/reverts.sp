@@ -787,7 +787,8 @@ public void OnPluginStart() {
 	ItemVariant(Wep_FistsSteel, "FistSteel_PreTB");
 	ItemVariant(Wep_FistsSteel, "FistSteel_Release");
 	ItemDefine("guillotine", "Guillotine_PreJI", CLASSFLAG_SCOUT, Wep_Cleaver);
-	ItemDefine("fan", "FaN_PreClassless", CLASSFLAG_SCOUT | ITEMFLAG_DISABLED, Wep_FaN);
+	ItemDefine("fan", "FaN_Pre2010", CLASSFLAG_SCOUT | ITEMFLAG_DISABLED, Wep_FaN);
+	ItemVariant(Wep_FaN, "FaN_PreClassless");
 	ItemDefine("glovesru", "GlovesRU_PreTB", CLASSFLAG_HEAVY, Wep_GRU);
 	ItemVariant(Wep_GRU, "GlovesRU_PrePyro");
 	ItemDefine("gunboats", "Gunboats_Release", CLASSFLAG_SOLDIER | ITEMFLAG_DISABLED, Wep_Gunboats);
@@ -2788,7 +2789,7 @@ public void ApplyRevertsToItem(int entity) {
 			}
 		}
 		case 45: { if (ItemIsEnabled(Wep_FaN)) {
-			TF2Attrib_SetByDefIndex(entity, 44, 0.0); // scattergun has knockback
+			TF2Attrib_SetByDefIndex(entity, 44, -1.0); // scattergun has knockback
 		}}
 		case 416: { if (ItemIsEnabled(Wep_MarketGardener)) {
 			TF2Attrib_SetByDefIndex(entity, 5, 1.0); // fire rate penalty
@@ -7625,7 +7626,7 @@ MRESReturn DHookCallback_CTFPipebombLauncher_CanAttack_Pre(int entity, DHookRetu
 MRESReturn DHookCallback_CTFScatterGun_ApplyPostHitEffects_Pre(int entity, DHookParam parameters) {
 	if (
 		ItemIsEnabled(Wep_FaN) &&
-		GetEntProp(entity, Prop_Send, "m_iItemDefinitionIndex") == 45
+		TF2Attrib_HookValueInt(0, "set_scattergun_has_knockback", entity) == -1
 	) {
 		int victim = parameters.IsNull(2) ? -1 : parameters.Get(2);
 		int attacker = GetEntityOwner(entity);
@@ -7637,35 +7638,56 @@ MRESReturn DHookCallback_CTFScatterGun_ApplyPostHitEffects_Pre(int entity, DHook
 			WorldSpaceCenter(attacker, pos1);
 			WorldSpaceCenter(victim, pos2);
 			SubtractVectors(pos2, pos1, dir);
-			float distance_sq = GetVectorDistance(pos1, pos2, true);
+			float distance = GetVectorDistance(pos1, pos2);
+			NormalizeVector(dir, dir);
 
-			if (distance_sq <= (500.0 * 500.0)) {
-				NormalizeVector(dir, dir);
+			float size[3];
+			WorldAlignSize(victim, size);
+			float impulse[3], damage, force, stun_dur;
 
-				float size[3];
-				WorldAlignSize(victim, size);
-
-				float force = DamageForce(size, 60.0, TF2Attrib_HookValueFloat(6.0, "scattergun_knockback_mult", entity));
-
-				float distance = SquareRoot(distance_sq);
-				if (distance > 200.0) {
-					force *= ValveRemapVal(distance, 200.0, 500.0, 1.0, 0.5);
+			if (GetItemVariant(Wep_FaN) == 0) {
+				// pre-2010
+				if (
+					GetEntProp(victim, Prop_Send, "m_iWeaponKnockbackID") > -1 ||
+					distance > 400.0
+				) {
+					return MRES_Supercede;
 				}
 
-				float impulse[3];
+				Address info = parameters.Get(1);
+				damage = LoadFromAddress(info + CTakeDamageInfo_m_flDamage, NumberType_Int32);
+				force = DamageForce(size, damage, 4.0);
+
+				impulse[0] = dir[0] * force;
+				impulse[1] = dir[1] * force;
+				impulse[2] = dir[2] * force + JUMP_SPEED + 20.0;
+
+				stun_dur = 0.3;
+			}
+			else {
+				// pre-classless
+				if (distance > 500.0) {
+					return MRES_Supercede;
+				}
+
+				force = DamageForce(size, 60.0, 6.0);
 				impulse[0] = dir[0] * force;
 				impulse[1] = dir[1] * force;
 				impulse[2] = dir[2] * force + JUMP_SPEED;
 
-				players[victim].stun_frame = GetGameTickCount();
-				players[victim].stun_inflictor = entity;
-				SetEntPropVector(victim, Prop_Data, "m_vecAbsVelocity", NULL_VECTOR);
-				SDKCall(sdkcall_CTFPlayer_ApplyAbsVelocityImpulse, victim, impulse);
-				TF2_StunPlayer(victim, 0.4, 1.0, TF_STUNFLAG_SLOWDOWN | TF_STUNFLAG_LIMITMOVEMENT, attacker);
-				SetEntityFlags(victim, GetEntityFlags(victim) & ~FL_ONGROUND);
+				if (distance > 200.0 && distance < 500.0) {
+					ScaleVector(impulse, ValveRemapVal(distance, 200.0, 500.0, 1.0, 0.5));
+				}
+
+				stun_dur = 0.4;
 				SetEntPropEnt(victim, Prop_Data, "m_hGroundEntity", -1);
-				SetEntProp(victim, Prop_Send, "m_iWeaponKnockbackID", GetClientUserId(attacker));
 			}
+
+			SetEntPropVector(victim, Prop_Data, "m_vecAbsVelocity", NULL_VECTOR);
+			SDKCall(sdkcall_CTFPlayer_ApplyAbsVelocityImpulse, victim, impulse);
+			TF2_StunPlayer(victim, stun_dur, 1.0, TF_STUNFLAG_SLOWDOWN | TF_STUNFLAG_LIMITMOVEMENT, attacker);
+			SetEntityFlags(victim, GetEntityFlags(victim) & ~FL_ONGROUND);
+			SetEntProp(victim, Prop_Send, "m_iWeaponKnockbackID", GetClientUserId(attacker));
 		}
 		return MRES_Supercede;
 	}
@@ -7675,35 +7697,47 @@ MRESReturn DHookCallback_CTFScatterGun_ApplyPostHitEffects_Pre(int entity, DHook
 MRESReturn DHookCallback_CTFScatterGun_FireBullet_Pre(int entity, DHookParam parameters) {
 	if (
 		ItemIsEnabled(Wep_FaN) &&
-		GetEntProp(entity, Prop_Send, "m_iItemDefinitionIndex") == 45
+		TF2Attrib_HookValueInt(0, "set_scattergun_has_knockback", entity) == -1
 	) {
 		int owner = GetEntityOwner(entity);
 		if (
 			owner >= 1 && owner <= MaxClients &&
+			GameRules_GetProp("m_iRoundState") != GR_STATE_PREROUND &&
 			!(GetEntityFlags(owner) & FL_ONGROUND) &&
 			!players[owner].fan_jump_used
 		) {
 			players[owner].fan_jump_used = true;
 
 			float angles[3], fwd[3], right[3], up[3];
-			GetClientEyeAngles(owner, angles);
+			GetClientAbsAngles(owner, angles);
 			GetAngleVectors(angles, fwd, right, up);
 
 			float velocity[3];
 			GetEntPropVector(owner, Prop_Data, "m_vecAbsVelocity", velocity);
 			float right_velocity = GetVectorDotProduct(velocity, right);
+			float up_velocity = GetVectorDotProduct(velocity, up);
 
 			float new_velocity[3];
-			new_velocity[0] = fwd[0] * -300.0 + right[0] * right_velocity + up[0] * JUMP_SPEED;
-			new_velocity[1] = fwd[1] * -300.0 + right[1] * right_velocity + up[1] * JUMP_SPEED;
-			new_velocity[2] = fwd[2] * -300.0 + right[2] * right_velocity + up[2] * JUMP_SPEED;
+			new_velocity[0] = fwd[0] * -300.0 + right[0] * right_velocity + up[0] * up_velocity;
+			new_velocity[1] = fwd[1] * -300.0 + right[1] * right_velocity + up[1] * up_velocity;
+
+			float stun_dur;
+			if (GetItemVariant(Wep_FaN) == 0) {
+				// pre-2010
+				new_velocity[2] = fwd[2] * -300.0 + right[2] * right_velocity + up[2] * up_velocity;
+				stun_dur = 0.3;
+			}
+			else {
+				// pre-classless
+				new_velocity[2] = JUMP_SPEED;
+				stun_dur = 0.4;
+			}
 
 			SetEntPropVector(owner, Prop_Data, "m_vecAbsVelocity", new_velocity);
 			float impulse[3] = {0.0, 0.0, 50.0};
 			SDKCall(sdkcall_CTFPlayer_ApplyAbsVelocityImpulse, owner, impulse);
-			TF2_StunPlayer(owner, 0.4, 1.0, TF_STUNFLAG_SLOWDOWN | TF_STUNFLAG_LIMITMOVEMENT, owner);
+			TF2_StunPlayer(owner, stun_dur, 1.0, TF_STUNFLAG_SLOWDOWN | TF_STUNFLAG_LIMITMOVEMENT, owner);
 			SetEntityFlags(owner, GetEntityFlags(owner) & ~FL_ONGROUND);
-			SetEntPropEnt(owner, Prop_Data, "m_hGroundEntity", -1);
 		}
 	}
 	return MRES_Ignored;

@@ -860,9 +860,13 @@
 	{
 		"en"	"Reverted to pre-inferno, crit vs stunned players, long-range hits mini-crit instead of reducing recharge time"
 	}
+	"FaN_Pre2010"
+	{
+		"en"	"Reverted to pre-2010, knockback has no minimum damage requirement and its strength is similar to airblast"
+	}
 	"FaN_PreClassless"
 	{
-		"en"	"Reverted to pre-Classless Update, knockback uses a fixed force with no minimum damage requirement, can juggle enemies, old force-jumping"
+		"en"	"Reverted to pre-Classless Update, knockback uses a fixed force with no minimum damage requirement, can juggle enemies, force jump has fixed vertical launch"
 	}
 	"GasJockey_Release"
 	{
