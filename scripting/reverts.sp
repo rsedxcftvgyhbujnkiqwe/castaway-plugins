@@ -7651,7 +7651,7 @@ MRESReturn DHookCallback_CTFScatterGun_ApplyPostHitEffects_Pre(int entity, DHook
 					GetEntProp(victim, Prop_Send, "m_iWeaponKnockbackID") > -1 ||
 					distance > 400.0
 				) {
-					return MRES_Supercede;
+					return MRES_Ignored;
 				}
 
 				Address info = parameters.Get(1);
@@ -7667,7 +7667,7 @@ MRESReturn DHookCallback_CTFScatterGun_ApplyPostHitEffects_Pre(int entity, DHook
 			else {
 				// pre-classless
 				if (distance > 500.0) {
-					return MRES_Supercede;
+					return MRES_Ignored;
 				}
 
 				force = DamageForce(size, 60.0, 6.0);
@@ -7689,7 +7689,6 @@ MRESReturn DHookCallback_CTFScatterGun_ApplyPostHitEffects_Pre(int entity, DHook
 			SetEntityFlags(victim, GetEntityFlags(victim) & ~FL_ONGROUND);
 			SetEntProp(victim, Prop_Send, "m_iWeaponKnockbackID", GetClientUserId(attacker));
 		}
-		return MRES_Supercede;
 	}
 	return MRES_Ignored;
 }
