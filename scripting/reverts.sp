@@ -7632,7 +7632,8 @@ MRESReturn DHookCallback_CTFScatterGun_ApplyPostHitEffects_Pre(int entity, DHook
 		int attacker = GetEntityOwner(entity);
 		if (
 			victim >= 1 && victim <= MaxClients &&
-			attacker >= 1 && attacker <= MaxClients
+			attacker >= 1 && attacker <= MaxClients &&
+			!PlayerIsImmuneToPushback(victim)
 		) {
 			float pos1[3], pos2[3], dir[3];
 			WorldSpaceCenter(attacker, pos1);
@@ -7688,6 +7689,7 @@ MRESReturn DHookCallback_CTFScatterGun_ApplyPostHitEffects_Pre(int entity, DHook
 			TF2_StunPlayer(victim, stun_dur, 1.0, TF_STUNFLAG_SLOWDOWN | TF_STUNFLAG_LIMITMOVEMENT, attacker);
 			SetEntityFlags(victim, GetEntityFlags(victim) & ~FL_ONGROUND);
 			SetEntProp(victim, Prop_Send, "m_iWeaponKnockbackID", GetClientUserId(attacker));
+			TF2_AddCondition(victim, TFCond_KnockedIntoAir);
 		}
 	}
 	return MRES_Ignored;
@@ -7737,6 +7739,7 @@ MRESReturn DHookCallback_CTFScatterGun_FireBullet_Pre(int entity, DHookParam par
 			SDKCall(sdkcall_CTFPlayer_ApplyAbsVelocityImpulse, owner, impulse);
 			TF2_StunPlayer(owner, stun_dur, 1.0, TF_STUNFLAG_SLOWDOWN | TF_STUNFLAG_LIMITMOVEMENT, owner);
 			SetEntityFlags(owner, GetEntityFlags(owner) & ~FL_ONGROUND);
+			TF2_AddCondition(owner, TFCond_KnockedIntoAir);
 		}
 	}
 	return MRES_Ignored;
@@ -7759,6 +7762,23 @@ stock bool PlayerIsInvulnerable(int client) {
 		TF2_IsPlayerInCondition(client, TFCond_Bonked) ||
 		TF2_IsPlayerInCondition(client, TFCond_PasstimeInterception)
 	);
+}
+
+stock bool PlayerIsImmuneToPushback(int client) {
+	if (
+		TF2_IsPlayerInCondition(client, TFCond_MegaHeal) ||
+		TF2_IsPlayerInCondition(client, TFCond_ImmuneToPushback)
+	) {
+		return true;
+	}
+	if (
+		TF2_GetPlayerClass(client) == TFClass_Heavy &&
+		TF2_IsPlayerInCondition(client, TFCond_Slowed) &&
+		TF2Attrib_HookValueInt(0, "spunup_push_force_immunity", client) > 0
+	) {
+		return true;
+	}
+	return false;
 }
 
 TFCond critboosts[] =
