@@ -2468,11 +2468,9 @@ Action OnAddCondition(int client, TFCond &condition, float &time, int &provider)
 		) {
 			if (
 				condition == TFCond_FireImmune &&
-				time == 1.0 &&
-				players[client].fireproof_frame != GetGameTickCount()
+				time == 1.0
 			) {
 				players[client].fireproof_frame = GetGameTickCount();
-				return Plugin_Handled;
 			}
 
 			if (
@@ -7686,11 +7684,9 @@ MRESReturn DHookCallback_CTFScatterGun_ApplyPostHitEffects_Pre(int entity, DHook
 			}
 
 			SetEntPropVector(victim, Prop_Data, "m_vecAbsVelocity", NULL_VECTOR);
-			SDKCall(sdkcall_CTFPlayer_ApplyAbsVelocityImpulse, victim, impulse);
+			ApplyGenericPushbackImpulse(victim, impulse, attacker);
 			TF2_StunPlayer(victim, stun_dur, 1.0, TF_STUNFLAG_SLOWDOWN | TF_STUNFLAG_LIMITMOVEMENT, attacker);
-			SetEntityFlags(victim, GetEntityFlags(victim) & ~FL_ONGROUND);
 			SetEntProp(victim, Prop_Send, "m_iWeaponKnockbackID", GetClientUserId(attacker));
-			TF2_AddCondition(victim, TFCond_KnockedIntoAir);
 		}
 	}
 	return MRES_Ignored;
@@ -7740,7 +7736,6 @@ MRESReturn DHookCallback_CTFScatterGun_FireBullet_Pre(int entity, DHookParam par
 			SDKCall(sdkcall_CTFPlayer_ApplyAbsVelocityImpulse, owner, impulse);
 			TF2_StunPlayer(owner, stun_dur, 1.0, TF_STUNFLAG_SLOWDOWN | TF_STUNFLAG_LIMITMOVEMENT, owner);
 			SetEntityFlags(owner, GetEntityFlags(owner) & ~FL_ONGROUND);
-			TF2_AddCondition(owner, TFCond_KnockedIntoAir);
 		}
 	}
 	return MRES_Ignored;
@@ -8017,4 +8012,46 @@ stock float DamageForce(const float size[3], float damage, float scale) {
 		force = 1000.0;
 	}
 	return force;
+}
+
+// This is a mirror of CTFPlayer::ApplyGenericPushbackImpulse
+// Applies an airblast-like impulse to the player
+stock void ApplyGenericPushbackImpulse(int client, const float impulse[3], int attacker) {
+	if (!IsClientInGame(client) || PlayerIsImmuneToPushback(client))
+		return;
+	
+	if (
+		attacker >= 1 && attacker <= MaxClients &&
+		GameRules_GetProp("m_bTruceActive", 1)
+	) {
+		float center[3];
+		WorldSpaceCenter(attacker, center);
+		if (
+			!TF2Util_IsPointInRespawnRoom(center, attacker, true) &&
+			(
+				TF2_GetClientTeam(attacker) == TFTeam_Red ||
+				TF2_GetClientTeam(attacker) == TFTeam_Blue
+			)
+		) {
+			return;
+		}
+	}
+
+	float force[3];
+	force[0] = impulse[0];
+	force[1] = impulse[1];
+	force[2] = impulse[2];
+
+	ScaleVector(force, TF2Attrib_HookValueFloat(1.0, "airblast_vulnerability_multiplier", client));
+
+	if ((GetEntityFlags(client) & FL_ONGROUND) && force[2] < JUMP_SPEED) {
+		force[2] = JUMP_SPEED;
+	}
+
+	force[2] = TF2Attrib_HookValueFloat(force[2], "airblast_vertical_vulnerability_multiplier", client);
+
+	SetEntityFlags(client, GetEntityFlags(client) & ~FL_ONGROUND);
+	TF2_AddCondition(client, TFCond_KnockedIntoAir);
+
+	SDKCall(sdkcall_CTFPlayer_ApplyAbsVelocityImpulse, client, force);
 }
