@@ -862,11 +862,11 @@
 	}
 	"FaN_Pre2010"
 	{
-		"en"	"Reverted to pre-2010, knockback pops victim airborne with no minimum damage requirement"
+		"en"	"Reverted to pre-2010, knockback predictably pops victim airborne with no minimum damage requirement"
 	}
 	"FaN_PreClassless"
 	{
-		"en"	"Reverted to pre-Classless Update, knockback pops victim airborne by a fixed distance-scaled force, can juggle enemies, force jump has fixed vertical launch"
+		"en"	"Reverted to pre-Classless Update, knockback predictably pops victim airborne regardless of damage dealt, can juggle enemies, force jump has fixed vertical launch"
 	}
 	"GasJockey_Release"
 	{
