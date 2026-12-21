@@ -58,9 +58,7 @@ public Plugin myinfo = {
 #define MAX_NETWORKED_ENTITIES 2048
 #define MAX_VARIANTS 3 // not including base version, increase as needed
 #define STUNFLAG_RESIST_DAMAGE (1 << 9) // No such flag exists in the game, used here for 2009 Sandman
-#define SOLID_BSP 1 // brush model
-#define FSOLID_NOT_SOLID 0x0004
-#define TFCOLLISION_GROUP_RESPAWNROOMS 25 // only collides with players
+#define SQUARED(%1) ((%1) * (%1))
 
 enum
 {
@@ -109,6 +107,9 @@ int resistance_mapping[] =
 #define TF_CANNONBALL_FORCE_UPWARD 300.0
 #define GR_STATE_PREROUND 3
 #define GR_STATE_TEAM_WIN 5
+#define SOLID_BSP 1 // brush model
+#define FSOLID_NOT_SOLID 0x0004
+#define TFCOLLISION_GROUP_RESPAWNROOMS 25 // only collides with players
 #define JUMP_SPEED 268.3281572999747
 
 enum
@@ -4976,7 +4977,7 @@ void SDKHookCB_OnTakeDamagePost(
 					GetEntPropVector(attacker, Prop_Send, "m_vecOrigin", pos1);
 					GetEntPropVector(victim, Prop_Send, "m_vecOrigin", pos2);
 
-					damage1 = ValveRemapVal(GetVectorDistance(pos1, pos2, true), Pow(512.0, 2.0), Pow(1536.0, 2.0), 1.0, 0.0);
+					damage1 = ValveRemapVal(GetVectorDistance(pos1, pos2, true), SQUARED(512.0), SQUARED(1536.0), 1.0, 0.0);
 
 					if (TF2_GetPlayerClass(victim) == TFClass_Medic) {
 						weapon1 = GetPlayerWeaponSlot(victim, TFWeaponSlot_Secondary);
@@ -7003,7 +7004,7 @@ MRESReturn DHookCallback_CTFPlayerShared_StunPlayer_Pre(Address pThis, DHookPara
 					// old slow falloff
 					GetEntPropVector(attacker, Prop_Send, "m_vecOrigin", pos1);
 					GetEntPropVector(victim, Prop_Send, "m_vecOrigin", pos2);
-					stun_amt = ValveRemapVal(GetVectorDistance(pos1, pos2, true), 0.0, Pow(1500.0, 2.0), 0.60, 0.40);
+					stun_amt = ValveRemapVal(GetVectorDistance(pos1, pos2, true), 0.0, SQUARED(1500.0), 0.60, 0.40);
 				}
 				case 2: {
 					// full slow amount regardless of range
@@ -7639,7 +7640,7 @@ MRESReturn DHookCallback_CTFScatterGun_ApplyPostHitEffects_Pre(int entity, DHook
 			WorldSpaceCenter(attacker, pos1);
 			WorldSpaceCenter(victim, pos2);
 			SubtractVectors(pos2, pos1, dir);
-			float distance = GetVectorDistance(pos1, pos2);
+			float distance_sq = GetVectorDistance(pos1, pos2, true);
 			NormalizeVector(dir, dir);
 
 			float size[3];
@@ -7650,14 +7651,14 @@ MRESReturn DHookCallback_CTFScatterGun_ApplyPostHitEffects_Pre(int entity, DHook
 				// pre-2010
 				if (
 					GetEntProp(victim, Prop_Send, "m_iWeaponKnockbackID") > -1 ||
-					distance > 400.0
+					distance_sq > SQUARED(400.0)
 				) {
 					return MRES_Ignored;
 				}
 
 				Address info = parameters.Get(1);
 				damage = LoadFromAddress(info + CTakeDamageInfo_m_flDamage, NumberType_Int32);
-				force = DamageForce(size, damage, 4.0);
+				force = DamageForce(size, damage, TF2Attrib_HookValueFloat(4.0, "scattergun_knockback_mult", entity));
 
 				impulse[0] = dir[0] * force;
 				impulse[1] = dir[1] * force;
@@ -7667,17 +7668,17 @@ MRESReturn DHookCallback_CTFScatterGun_ApplyPostHitEffects_Pre(int entity, DHook
 			}
 			else {
 				// pre-classless
-				if (distance > 500.0) {
+				if (distance_sq > SQUARED(500.0)) {
 					return MRES_Ignored;
 				}
 
-				force = DamageForce(size, 60.0, 6.0);
+				force = DamageForce(size, 60.0, TF2Attrib_HookValueFloat(6.0, "scattergun_knockback_mult", entity));
 				impulse[0] = dir[0] * force;
 				impulse[1] = dir[1] * force;
 				impulse[2] = dir[2] * force + JUMP_SPEED;
 
-				if (distance > 200.0 && distance < 500.0) {
-					ScaleVector(impulse, ValveRemapVal(distance, 200.0, 500.0, 1.0, 0.5));
+				if (distance_sq > SQUARED(200.0) && distance_sq < SQUARED(500.0)) {
+					ScaleVector(impulse, ValveRemapVal(SquareRoot(distance_sq), 200.0, 500.0, 1.0, 0.5));
 				}
 
 				stun_dur = 0.4;
@@ -7767,6 +7768,7 @@ stock bool PlayerIsInvulnerable(int client) {
 stock bool PlayerIsImmuneToPushback(int client) {
 	if (
 		TF2_IsPlayerInCondition(client, TFCond_MegaHeal) ||
+		TF2_IsPlayerInCondition(client, TFCond_RuneKnockout) ||
 		TF2_IsPlayerInCondition(client, TFCond_ImmuneToPushback)
 	) {
 		return true;
