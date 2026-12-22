@@ -710,6 +710,7 @@ public void OnPluginStart() {
 	ItemDefine("hibernate", "Hibernate_Release", CLASSFLAG_HEAVY | ITEMFLAG_DISABLED, Set_Hibernate);
 	ItemDefine("medieval", "Medieval_Release", CLASSFLAG_MEDIC | ITEMFLAG_DISABLED, Set_Medieval);
 	ItemDefine("crocostyle", "CrocoStyle_Release", CLASSFLAG_SNIPER | ITEMFLAG_DISABLED, Set_CrocoStyle);
+	ItemVariant(Set_CrocoStyle, "CrocoStyle_25HP");
 	ItemDefine("saharan", "Saharan_Release", CLASSFLAG_SPY | ITEMFLAG_DISABLED, Set_Saharan);
 	ItemVariant(Set_Saharan, "Saharan_ExtraCloak");
 
@@ -3265,6 +3266,9 @@ public Action Timer_CacheWeapons(Handle timer, any data) {
 }
 
 void CacheWeapons(int client, bool spawn_event = false) {
+	char class[64];
+	int length;
+	int weapon;
 	bool should_display_info_msg = false;
 
 	//cache players weapons for later funcs
@@ -3275,13 +3279,10 @@ void CacheWeapons(int client, bool spawn_event = false) {
 			player_weapons[client][i] = false;
 		}
 
-		int length = GetEntPropArraySize(client, Prop_Send, "m_hMyWeapons");
-		for (int i = 0; i < length; i++)
-		{
-			int weapon = GetEntPropEnt(client, Prop_Send, "m_hMyWeapons",i);
-			if (weapon != -1)
-			{
-				char class[64];
+		length = GetEntPropArraySize(client, Prop_Send, "m_hMyWeapons");
+		for (int i = 0; i < length; i++) {
+			weapon = GetEntPropEnt(client, Prop_Send, "m_hMyWeapons", i);
+			if (weapon > 0) {
 				GetEntityClassname(weapon, class, sizeof(class));
 
 				if (
@@ -3435,11 +3436,9 @@ void CacheWeapons(int client, bool spawn_event = false) {
 		}
 
 		length = TF2Util_GetPlayerWearableCount(client);
-		for (int i = 0; i < length; i++)
-		{
-			int weapon = TF2Util_GetPlayerWearable(client, i);
-
-			if (weapon != -1) {
+		for (int i = 0; i < length; i++) {
+			weapon = TF2Util_GetPlayerWearable(client, i);
+			if (weapon > 0) {
 				switch (GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex")) {
 					case 405, 608: player_weapons[client][Wep_Booties] = true;
 					case 642: player_weapons[client][Wep_CozyCamper] = true;
@@ -3458,39 +3457,30 @@ void CacheWeapons(int client, bool spawn_event = false) {
 		// handle item sets
 
 		// reset set bonuses on loadout changes
-		switch (TF2_GetPlayerClass(client))
-		{
-			case TFClass_Scout:
-			{
+		switch (TF2_GetPlayerClass(client)) {
+			case TFClass_Scout: {
 				TF2Attrib_RemoveByDefIndex(client, 517); // SET BONUS: max health additive bonus
 			}
-			case TFClass_Soldier:
-			{
+			case TFClass_Soldier: {
 				TF2Attrib_RemoveByDefIndex(client, 169); // SET BONUS: dmg from sentry reduced
 			}
-			case TFClass_Pyro:
-			{
+			case TFClass_Pyro: {
 				TF2Attrib_RemoveByDefIndex(client, 489); // SET BONUS: move speed set bonus
 				TF2Attrib_RemoveByDefIndex(client, 516); // SET BONUS: dmg taken from bullets increased
 			}
-			case TFClass_DemoMan:
-			{
+			case TFClass_DemoMan: {
 				TF2Attrib_RemoveByDefIndex(client, 492); // SET BONUS: dmg taken from fire reduced set bonus
 			}
-			case TFClass_Heavy:
-			{
+			case TFClass_Heavy: {
 				TF2Attrib_RemoveByDefIndex(client, 491); // SET BONUS: dmg taken from crit reduced set bonus
 			}
-			case TFClass_Medic:
-			{
+			case TFClass_Medic: {
 				TF2Attrib_RemoveByDefIndex(client, 490); // SET BONUS: health regen set bonus
 			}
-			case TFClass_Sniper:
-			{
+			case TFClass_Sniper: {
 				TF2Attrib_RemoveByDefIndex(client, 176); // SET BONUS: no death from headshots
 			}
-			case TFClass_Spy:
-			{
+			case TFClass_Spy: {
 				TF2Attrib_RemoveByDefIndex(client, 159); // SET BONUS: cloak blink time penalty
 				TF2Attrib_RemoveByDefIndex(client, 160); // SET BONUS: quiet unstealth
 			}
@@ -3499,21 +3489,17 @@ void CacheWeapons(int client, bool spawn_event = false) {
 		int wep_count = 0;
 		int active_set = 0;
 		int first_wep = -1;
+		int index;
 
-		int length = GetEntPropArraySize(client, Prop_Send, "m_hMyWeapons");
-		for (int i = 0; i < length; i++)
-		{
-			int weapon = GetEntPropEnt(client, Prop_Send, "m_hMyWeapons", i);
-			if (weapon != -1)
-			{
-				char class[64];
+		length = GetEntPropArraySize(client, Prop_Send, "m_hMyWeapons");
+		for (int i = 0; i < length; i++) {
+			weapon = GetEntPropEnt(client, Prop_Send, "m_hMyWeapons", i);
+			if (weapon > 0) {
 				GetEntityClassname(weapon, class, sizeof(class));
-				int index = GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex");
+				index = GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex");
 
-				switch (TF2_GetPlayerClass(client))
-				{
-					case TFClass_Scout:
-					{
+				switch (TF2_GetPlayerClass(client)) {
+					case TFClass_Scout: {
 						if (
 							ItemIsEnabled(Set_SpDelivery) &&
 							(
@@ -3546,8 +3532,7 @@ void CacheWeapons(int client, bool spawn_event = false) {
 							}
 						}
 					}
-					case TFClass_Soldier:
-					{
+					case TFClass_Soldier: {
 						if (
 							ItemIsEnabled(Set_TankBuster) &&
 							(
@@ -3563,8 +3548,7 @@ void CacheWeapons(int client, bool spawn_event = false) {
 							}
 						}
 					}
-					case TFClass_Pyro:
-					{
+					case TFClass_Pyro: {
 						if (
 							ItemIsEnabled(Set_GasJockey) &&
 							(
@@ -3579,8 +3563,7 @@ void CacheWeapons(int client, bool spawn_event = false) {
 							}
 						}
 					}
-					case TFClass_DemoMan:
-					{
+					case TFClass_DemoMan: {
 						if (
 							ItemIsEnabled(Set_Expert) &&
 							(
@@ -3595,8 +3578,7 @@ void CacheWeapons(int client, bool spawn_event = false) {
 							}
 						}
 					}
-					case TFClass_Heavy:
-					{
+					case TFClass_Heavy: {
 						if (
 							ItemIsEnabled(Set_Hibernate) &&
 							(
@@ -3612,8 +3594,7 @@ void CacheWeapons(int client, bool spawn_event = false) {
 							}
 						}
 					}
-					case TFClass_Medic:
-					{
+					case TFClass_Medic: {
 						if (
 							ItemIsEnabled(Set_Medieval) &&
 							(
@@ -3628,8 +3609,7 @@ void CacheWeapons(int client, bool spawn_event = false) {
 							}
 						}
 					}
-					case TFClass_Sniper:
-					{
+					case TFClass_Sniper: {
 						if (
 							ItemIsEnabled(Set_CrocoStyle) &&
 							(
@@ -3638,14 +3618,16 @@ void CacheWeapons(int client, bool spawn_event = false) {
 							)
 						) {
 							wep_count++;
-							if (wep_count == 2) {
+							if (
+								wep_count == 2 &&
+								player_weapons[client][Wep_Darwin]
+							) {
 								active_set = Set_CrocoStyle;
 								break;
 							}
 						}
 					}
-					case TFClass_Spy:
-					{
+					case TFClass_Spy: {
 						if (
 							ItemIsEnabled(Set_Saharan) &&
 							(
@@ -3674,72 +3656,87 @@ void CacheWeapons(int client, bool spawn_event = false) {
 			}
 		}
 
-		if (active_set)
-		{
-			bool valid = true;
+		if (
+			GetItemVariant(Set_CrocoStyle) == 1 &&
+			player_weapons[client][Wep_Darwin]
+		) {
+			length = TF2Util_GetPlayerWearableCount(client);
+			for (int i = 0; i < length; i++) {
+				weapon = TF2Util_GetPlayerWearable(client, i);
+				if (
+					weapon > 0 &&
+					GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex") == 231
+				) {
+					// remove stale attributes
+					TF2Attrib_RemoveByDefIndex(weapon, 26); // health bonus
+					TF2Attrib_RemoveByDefIndex(weapon, 60); // fire resist
+					TF2Attrib_RemoveByDefIndex(weapon, 65); // blast vuln
+					TF2Attrib_RemoveByDefIndex(weapon, 66); // bullet resist
+					TF2Attrib_RemoveByDefIndex(weapon, 527); // burn immunity
 
-			if (
-				active_set == Set_CrocoStyle &&
-				!player_weapons[client][Wep_Darwin]
-			) {
-				valid = false;
-			}
-
-			if (valid)
-			{
-				switch (active_set)
-				{
-					case Set_SpDelivery:
-					{
-						player_weapons[client][Set_SpDelivery] = true;
-						TF2Attrib_SetByDefIndex(client, 517, 25.0); // SET BONUS: max health additive bonus
+					if (active_set == Set_CrocoStyle) {
+						// force release dds
+						TF2Attrib_SetByDefIndex(weapon, 26, 25.0); // +25 max health on wearer
+						TF2Attrib_SetByDefIndex(weapon, 60, 1.0); // +0% fire damage resistance on wearer
+						TF2Attrib_SetByDefIndex(weapon, 527, 0.0); // Immune to the effects of afterburn (not)
 						if (spawn_event) {
-							// Players don't get set to full health on spawn with this set due to the cache delay
-							// so we give them the health back, but only on spawn, as pickups should not heal
-							TF2Util_TakeHealth(client,25.0);
+							TF2Util_TakeHealth(client, 25.0);
 						}
+
+						// remove from cache so it doesn't appear in the loadout message
+						player_weapons[client][Wep_Darwin] = false;
+					} else {
+						// restore regular attributes
+						ApplyRevertsToItem(weapon);
 					}
-					case Set_TankBuster:
-					{
-						player_weapons[client][Set_TankBuster] = true;
-						TF2Attrib_SetByDefIndex(client, 169, 0.80); // SET BONUS: dmg from sentry reduced
-					}
-					case Set_GasJockey:
-					{
-						player_weapons[client][Set_GasJockey] = true;
-						TF2Attrib_SetByDefIndex(client, 489, 1.10); // SET BONUS: move speed set bonus
-						TF2Attrib_SetByDefIndex(client, 516, 1.10); // SET BONUS: dmg taken from bullets increased
-					}
-					case Set_Expert:
-					{
-						player_weapons[client][Set_Expert] = true;
-						TF2Attrib_SetByDefIndex(client, 492, 0.90); // SET BONUS: dmg taken from fire reduced set bonus
-					}
-					case Set_Hibernate:
-					{
-						player_weapons[client][Set_Hibernate] = true;
-						TF2Attrib_SetByDefIndex(client, 491, 0.95); // SET BONUS: dmg taken from crit reduced set bonus
-					}
-					case Set_Medieval:
-					{
-						player_weapons[client][Set_Medieval] = true;
-						TF2Attrib_SetByDefIndex(client, 490, 1.0); // SET BONUS: health regen set bonus
-					}
-					case Set_CrocoStyle:
-					{
-						player_weapons[client][Set_CrocoStyle] = true;
-						TF2Attrib_SetByDefIndex(client, 176, 1.0); // SET BONUS: no death from headshots
-					}
-					case Set_Saharan:
-					{
-						player_weapons[client][Set_Saharan] = true;
-						TF2Attrib_SetByDefIndex(client, 159, 0.5); // SET BONUS: cloak blink time penalty
-						TF2Attrib_SetByDefIndex(client, 160, 1.0); // SET BONUS: quiet unstealth
-						if (GetItemVariant(Set_Saharan) == 0 && first_wep != -1)
-						{
-							TF2Attrib_SetByDefIndex(first_wep, 83, 1.0); // +0% cloak duration
-						}
-					}
+				}
+			}
+		}
+
+		switch (active_set) {
+			case Set_SpDelivery: {
+				player_weapons[client][Set_SpDelivery] = true;
+				TF2Attrib_SetByDefIndex(client, 517, 25.0); // SET BONUS: max health additive bonus
+				if (spawn_event) {
+					// Players don't get set to full health on spawn with this set due to the cache delay
+					// so we give them the health back, but only on spawn, as weapon pickups should not heal
+					TF2Util_TakeHealth(client, 25.0);
+				}
+			}
+			case Set_TankBuster: {
+				player_weapons[client][Set_TankBuster] = true;
+				TF2Attrib_SetByDefIndex(client, 169, 0.80); // SET BONUS: dmg from sentry reduced
+			}
+			case Set_GasJockey: {
+				player_weapons[client][Set_GasJockey] = true;
+				TF2Attrib_SetByDefIndex(client, 489, 1.10); // SET BONUS: move speed set bonus
+				TF2Attrib_SetByDefIndex(client, 516, 1.10); // SET BONUS: dmg taken from bullets increased
+			}
+			case Set_Expert: {
+				player_weapons[client][Set_Expert] = true;
+				TF2Attrib_SetByDefIndex(client, 492, 0.90); // SET BONUS: dmg taken from fire reduced set bonus
+			}
+			case Set_Hibernate: {
+				player_weapons[client][Set_Hibernate] = true;
+				TF2Attrib_SetByDefIndex(client, 491, 0.95); // SET BONUS: dmg taken from crit reduced set bonus
+			}
+			case Set_Medieval: {
+				player_weapons[client][Set_Medieval] = true;
+				TF2Attrib_SetByDefIndex(client, 490, 1.0); // SET BONUS: health regen set bonus
+			}
+			case Set_CrocoStyle: {
+				player_weapons[client][Set_CrocoStyle] = true;
+				TF2Attrib_SetByDefIndex(client, 176, 1.0); // SET BONUS: no death from headshots
+			}
+			case Set_Saharan: {
+				player_weapons[client][Set_Saharan] = true;
+				TF2Attrib_SetByDefIndex(client, 159, 0.5); // SET BONUS: cloak blink time penalty
+				TF2Attrib_SetByDefIndex(client, 160, 1.0); // SET BONUS: quiet unstealth
+				if (
+					GetItemVariant(Set_Saharan) == 0 &&
+					first_wep != -1
+				) {
+					TF2Attrib_SetByDefIndex(first_wep, 83, 1.0); // +0% cloak duration
 				}
 			}
 		}
