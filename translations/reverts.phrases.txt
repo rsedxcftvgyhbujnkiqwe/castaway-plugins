@@ -760,6 +760,10 @@
 	{
 		"en"	"Restored release item set bonus, no death from headshots when above 1 HP. Equip the Sydney Sleeper, DDS and Bushwacka to gain the bonus, the hat is not required"
 	}
+	"CrocoStyle_25HP"
+	{
+		"en"	"Restored release item set bonus, no death from headshots when above 1 HP. Equip the Sydney Sleeper, DDS (+25HP, no fire immunity) and Bushwacka to gain the bonus, the hat is not required"
+	}
 	"DalokohsBar_PreJI"
 	{
 		"en"	"Reverted to pre-inferno, can overheal to 400 HP again"
