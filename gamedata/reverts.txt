@@ -370,6 +370,70 @@
 				"windows"	"64"
 				"linux"		"64"
 			}
+
+			// Offsets from an EntProp to a member variable, stored as positive values (end-start)
+			// Format: "Class.member1-member2", the order determines if it's added or subtracted
+			// CTFPlayerShared offsets are derived from CTFPlayer class
+			"CBaseObject.m_bHasSapper-m_flHealth"
+			{
+				"windows"	"4"
+				"linux"		"4"
+			}
+			"CObjectSentrygun.m_flShieldFadeTime-m_nShieldLevel"
+			{
+				"windows"	"4"
+				"linux"		"4"
+			}
+			"CTFPlayer.m_bFeignDeathReady-m_flFeignDeathEnd"
+			{
+				"windows"	"4"
+				"linux"		"4"
+			}
+			"CTFLunchBox.m_bBroken-m_hThrownPowerUp"
+			{
+				"windows"	"4"
+				"linux"		"4"
+			}
+			"CTFWeaponBase.m_bCurrentAttackIsDuringDemoCharge-m_flReloadPriorNextFire"
+			{
+				"windows"	"12"
+				"linux"		"12"
+			}
+			"CTFPlayer.m_fEnergyDrinkConsumeRate-m_flInvisChangeCompleteTime"
+			{
+				"windows"	"24"
+				"linux"		"24"
+			}
+			"CTFStunBall.m_flCreationTime-m_iType"
+			{
+				"windows"	"4"
+				"linux"		"4"
+			}
+			"CTFPlayer.m_bIsTeleportingUsingEurekaEffect-m_flKartNextAvailableBoost"
+			{
+				"windows"	"8"
+				"linux"		"8"
+			}
+			"CTFPlayer.m_eEurekaTeleportTarget-m_flHandScale"
+			{
+				"windows"	"16"
+				"linux"		"16"
+			}
+			"CWeaponMedigun.m_flChargeLevel-m_flReleaseStartedAt"
+			{
+				"windows"	"8"
+				"linux"		"8"
+			}
+			"CWeaponMedigun.m_bAttack2Down-m_nChargeResistType"
+			{
+				"windows"	"9"
+				"linux"		"9"
+			}
+			"CWeaponMedigun.m_flEndResistCharge-m_nChargeResistType"
+			{
+				"windows"	"12"
+				"linux"		"12"
+			}
 		}
 
 		"Functions"
