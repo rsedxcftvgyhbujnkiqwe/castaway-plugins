@@ -345,11 +345,6 @@
 			// offset in Ghidra and then look at the Listing view. As of the October 30, 2025 patch it's
 			// f3 0f 11 86 44 21 00 00, notice how memory is displayed in little endian, but you can see the 44 21 turns into 21 44)
 
-			"CTFPlayer.m_flTauntNextStartTime"
-			{
-				"windows"	"8516"
-				"linux"		"8528"
-			}
 			"CTakeDamageInfo.m_hWeapon"
 			{
 				"windows"	"44"
@@ -433,6 +428,11 @@
 			{
 				"windows"	"12"
 				"linux"		"12"
+			}
+			"CTFPlayer.m_iSpawnCounter-m_flTauntNextStartTime"
+			{
+				"windows"	"60"
+				"linux"		"60"
 			}
 		}
 
