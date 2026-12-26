@@ -58,9 +58,7 @@ public Plugin myinfo = {
 #define MAX_NETWORKED_ENTITIES 2048
 #define MAX_VARIANTS 3 // not including base version, increase as needed
 #define STUNFLAG_RESIST_DAMAGE (1 << 9) // No such flag exists in the game, used here for 2009 Sandman
-#define SOLID_BSP 1 // brush model
-#define FSOLID_NOT_SOLID 0x0004
-#define TFCOLLISION_GROUP_RESPAWNROOMS 25 // only collides with players
+#define SQUARED(%1) ((%1) * (%1))
 
 enum
 {
@@ -107,7 +105,12 @@ int resistance_mapping[] =
 #define FLIGHT_TIME_TO_MAX_STUN_NEW	0.8
 #define TF_CANNONBALL_FORCE_SCALE 80.0
 #define TF_CANNONBALL_FORCE_UPWARD 300.0
+#define GR_STATE_PREROUND 3
 #define GR_STATE_TEAM_WIN 5
+#define SOLID_BSP 1 // brush model
+#define FSOLID_NOT_SOLID 0x0004
+#define TFCOLLISION_GROUP_RESPAWNROOMS 25 // only collides with players
+#define JUMP_SPEED 268.3281572999747
 
 enum
 {
@@ -282,6 +285,7 @@ enum struct Player {
 	int circuit_collected_entcount;
 	int minisentry_hit_frame;
 	int dalokohs_frame;
+	bool fan_jump_used;
 }
 
 enum struct Entity {
@@ -335,6 +339,7 @@ Handle sdkcall_CTFWeaponBaseGun_GetProjectileDamage;
 Handle sdkcall_CTFWeaponBaseGun_GetWeaponSpread;
 Handle sdkcall_CTFSniperRifle_SniperRifleChargeRateMod;
 Handle sdkcall_CTFWeaponBase_SecondaryAttack;
+Handle sdkcall_CTFPlayer_ApplyAbsVelocityImpulse;
 
 DynamicHook dhook_CTFWeaponBase_PrimaryAttack;
 DynamicHook dhook_CTFWeaponBase_SecondaryAttack;
@@ -360,6 +365,8 @@ DynamicHook dhook_CTFPlayer_TakeHealth;
 DynamicHook dhook_CTFWeaponBase_GetSpeedMod;
 DynamicHook dhook_CTFGameRules_PlayerMayCapturePoint;
 DynamicHook dhook_CTFWeaponBaseGrenadeProj_InitGrenade;
+DynamicHook dhook_CTFWeaponBase_ApplyPostHitEffects;
+DynamicHook dhook_CTFWeaponBase_FireBullet;
 
 DynamicDetour dhook_CTFPlayer_CanDisguise;
 DynamicDetour dhook_CTFPlayer_CalculateMaxSpeed;
@@ -528,6 +535,7 @@ enum
 	Wep_Eviction,
 	Wep_FistsSteel,
 	Wep_Cleaver, // Flying Guillotine
+	Wep_FaN,
 	Wep_GRU, // Gloves of Running Urgently
 	Wep_Gunboats,
 	Wep_Gunslinger,
@@ -780,6 +788,8 @@ public void OnPluginStart() {
 	ItemVariant(Wep_FistsSteel, "FistSteel_PreTB");
 	ItemVariant(Wep_FistsSteel, "FistSteel_Release");
 	ItemDefine("guillotine", "Guillotine_PreJI", CLASSFLAG_SCOUT, Wep_Cleaver);
+	ItemDefine("fan", "FaN_Pre2010", CLASSFLAG_SCOUT | ITEMFLAG_DISABLED, Wep_FaN);
+	ItemVariant(Wep_FaN, "FaN_PreClassless");
 	ItemDefine("glovesru", "GlovesRU_PreTB", CLASSFLAG_HEAVY, Wep_GRU);
 	ItemVariant(Wep_GRU, "GlovesRU_PrePyro");
 	ItemDefine("gunboats", "Gunboats_Release", CLASSFLAG_SOLDIER | ITEMFLAG_DISABLED, Wep_Gunboats);
@@ -967,6 +977,11 @@ public void OnPluginStart() {
 		PrepSDKCall_SetFromConf(conf, SDKConf_Virtual, "CTFWeaponBase::SecondaryAttack");
 		sdkcall_CTFWeaponBase_SecondaryAttack = EndPrepSDKCall();
 
+		StartPrepSDKCall(SDKCall_Player);
+		PrepSDKCall_SetFromConf(conf, SDKConf_Signature, "CTFPlayer::ApplyAbsVelocityImpulse");
+		PrepSDKCall_AddParameter(SDKType_Vector, SDKPass_Pointer);
+		sdkcall_CTFPlayer_ApplyAbsVelocityImpulse = EndPrepSDKCall();
+
 		dhook_CTFWeaponBase_PrimaryAttack = DynamicHook.FromConf(conf, "CTFWeaponBase::PrimaryAttack");
 		dhook_CTFWeaponBase_SecondaryAttack = DynamicHook.FromConf(conf, "CTFWeaponBase::SecondaryAttack");
 		dhook_CTFBaseRocket_GetRadius = DynamicHook.FromConf(conf, "CTFBaseRocket::GetRadius");
@@ -991,6 +1006,8 @@ public void OnPluginStart() {
 		dhook_CTFGameRules_PlayerMayCapturePoint = DynamicHook.FromConf(conf, "CTFGameRules::PlayerMayCapturePoint");
 		dhook_CTFWeaponBaseGrenadeProj_InitGrenade = DynamicHook.FromConf(conf, "CTFWeaponBaseGrenadeProj::InitGrenade");
 		dhook_CTFWeaponBase_CanAttack = DynamicHook.FromConf(conf, "CTFWeaponBase::CanAttack");
+		dhook_CTFWeaponBase_ApplyPostHitEffects = DynamicHook.FromConf(conf, "CTFWeaponBase::ApplyPostHitEffects");
+		dhook_CTFWeaponBase_FireBullet = DynamicHook.FromConf(conf, "CTFWeaponBase::FireBullet");
 
 		dhook_CTFPlayer_CanDisguise = DynamicDetour.FromConf(conf, "CTFPlayer::CanDisguise");
 		dhook_CTFPlayer_CalculateMaxSpeed = DynamicDetour.FromConf(conf, "CTFPlayer::TeamFortress_CalculateMaxSpeed");
@@ -1131,6 +1148,7 @@ public void OnPluginStart() {
 	VALIDATE_HANDLE(sdkcall_CTFWeaponBaseGun_GetWeaponSpread);
 	VALIDATE_HANDLE(sdkcall_CTFSniperRifle_SniperRifleChargeRateMod);
 	VALIDATE_HANDLE(sdkcall_CTFWeaponBase_SecondaryAttack);
+	VALIDATE_HANDLE(sdkcall_CTFPlayer_ApplyAbsVelocityImpulse);
 
 	VALIDATE_HANDLE(dhook_CTFWeaponBase_PrimaryAttack);
 	VALIDATE_HANDLE(dhook_CTFWeaponBase_SecondaryAttack);
@@ -1156,6 +1174,8 @@ public void OnPluginStart() {
 	VALIDATE_HANDLE(dhook_CTFGameRules_PlayerMayCapturePoint);
 	VALIDATE_HANDLE(dhook_CTFWeaponBaseGrenadeProj_InitGrenade);
 	VALIDATE_HANDLE(dhook_CTFWeaponBase_CanAttack);
+	VALIDATE_HANDLE(dhook_CTFWeaponBase_ApplyPostHitEffects);
+	VALIDATE_HANDLE(dhook_CTFWeaponBase_FireBullet);
 
 	VALIDATE_HANDLE(dhook_CTFPlayer_CanDisguise);
 	VALIDATE_HANDLE(dhook_CTFPlayer_CalculateMaxSpeed);
@@ -1588,6 +1608,7 @@ public void OnGameFrame() {
 						}
 						else if (GetEntityFlags(idx) & FL_ONGROUND) {
 							players[idx].scout_airdash_count = 0;
+							players[idx].fan_jump_used = false;
 						}
 
 						if (players[idx].scout_airdash_count >= 1) {
@@ -1747,6 +1768,7 @@ public void OnGameFrame() {
 				} else {
 					// reset if player isn't scout
 					players[idx].is_under_hype = false;
+					players[idx].fan_jump_used = false;
 				}
 
 				if (TF2_GetPlayerClass(idx) == TFClass_Soldier) {
@@ -2047,6 +2069,7 @@ public void OnGameFrame() {
 				players[idx].holding_jump = false;
 				players[idx].deny_metal_collection = false;
 				players[idx].medic_amputator_current_uber = -1.0;
+				players[idx].fan_jump_used = false;
 			}
 		}
 	}
@@ -2183,6 +2206,10 @@ public void OnEntityCreated(int entity, const char[] class) {
 	}
 	else if (StrEqual(class, "instanced_scripted_scene")) {
 		SDKHook(entity, SDKHook_SpawnPost, SDKHookCB_SpawnPost);
+	}
+	else if (StrEqual(class, "tf_weapon_scattergun")) {
+		dhook_CTFWeaponBase_ApplyPostHitEffects.HookEntity(Hook_Pre, entity, DHookCallback_CTFScatterGun_ApplyPostHitEffects_Pre);
+		dhook_CTFWeaponBase_FireBullet.HookEntity(Hook_Pre, entity, DHookCallback_CTFScatterGun_FireBullet_Pre);
 	}
 	else if (StrEqual(class, "tf_weapon_pipebomblauncher")) {
 		dhook_CTFWeaponBase_CanAttack.HookEntity(Hook_Pre, entity, DHookCallback_CTFPipebombLauncher_CanAttack_Pre);
@@ -2441,11 +2468,9 @@ Action OnAddCondition(int client, TFCond &condition, float &time, int &provider)
 		) {
 			if (
 				condition == TFCond_FireImmune &&
-				time == 1.0 &&
-				players[client].fireproof_frame != GetGameTickCount()
+				time == 1.0
 			) {
 				players[client].fireproof_frame = GetGameTickCount();
-				return Plugin_Handled;
 			}
 
 			if (
@@ -2762,6 +2787,9 @@ public void ApplyRevertsToItem(int entity) {
 				}
 			}
 		}
+		case 45: { if (ItemIsEnabled(Wep_FaN)) {
+			TF2Attrib_SetByDefIndex(entity, 44, -1.0); // scattergun has knockback
+		}}
 		case 416: { if (ItemIsEnabled(Wep_MarketGardener)) {
 			TF2Attrib_SetByDefIndex(entity, 5, 1.0); // fire rate penalty
 		}}
@@ -3392,6 +3420,7 @@ void CacheWeapons(int client, bool spawn_event = false) {
 					case 416: player_weapons[client][Wep_MarketGardener] = true;
 					case 239, 1084, 1100: player_weapons[client][Wep_GRU] = true;
 					case 812, 833: player_weapons[client][Wep_Cleaver] = true;
+					case 45: player_weapons[client][Wep_FaN] = true;
 					case 56, 1005, 1092: player_weapons[client][Wep_Huntsman] = true;
 					case 142: player_weapons[client][Wep_Gunslinger] = true;
 #if defined MEMORY_PATCHES
@@ -4946,7 +4975,7 @@ void SDKHookCB_OnTakeDamagePost(
 					GetEntPropVector(attacker, Prop_Send, "m_vecOrigin", pos1);
 					GetEntPropVector(victim, Prop_Send, "m_vecOrigin", pos2);
 
-					damage1 = ValveRemapVal(GetVectorDistance(pos1, pos2, true), Pow(512.0, 2.0), Pow(1536.0, 2.0), 1.0, 0.0);
+					damage1 = ValveRemapVal(GetVectorDistance(pos1, pos2, true), SQUARED(512.0), SQUARED(1536.0), 1.0, 0.0);
 
 					if (TF2_GetPlayerClass(victim) == TFClass_Medic) {
 						weapon1 = GetPlayerWeaponSlot(victim, TFWeaponSlot_Secondary);
@@ -5675,14 +5704,9 @@ bool TraceEnumerator_ShortCircuit(int entity, any data) {
 		return false; // Not enough ammo, stop here
 	}
 
-	// offset = WorldSpaceCenter() for damage position and particle effect
-	float offset[3], mins[3], maxs[3], center_offset[3];
-	GetEntPropVector(entity, Prop_Send, "m_vecOrigin", offset);
-	GetEntPropVector(entity, Prop_Send, "m_vecMins", mins);
-	GetEntPropVector(entity, Prop_Send, "m_vecMaxs", maxs);
-	AddVectors(mins, maxs, center_offset);
-	ScaleVector(center_offset, 0.5);
-	AddVectors(offset, center_offset, offset);
+	// for damage position and particle effect
+	float offset[3];
+	WorldSpaceCenter(entity, offset);
 
 	bool hit = false;
 	if (is_player) {
@@ -6978,7 +7002,7 @@ MRESReturn DHookCallback_CTFPlayerShared_StunPlayer_Pre(Address pThis, DHookPara
 					// old slow falloff
 					GetEntPropVector(attacker, Prop_Send, "m_vecOrigin", pos1);
 					GetEntPropVector(victim, Prop_Send, "m_vecOrigin", pos2);
-					stun_amt = ValveRemapVal(GetVectorDistance(pos1, pos2, true), 0.0, Pow(1500.0, 2.0), 0.60, 0.40);
+					stun_amt = ValveRemapVal(GetVectorDistance(pos1, pos2, true), 0.0, SQUARED(1500.0), 0.60, 0.40);
 				}
 				case 2: {
 					// full slow amount regardless of range
@@ -7189,22 +7213,13 @@ MRESReturn DHookCallback_CTFPlayer_ApplyPushFromDamage_Pre(int client, DHookPara
 		// Hijack tf_damageforcescale_other for the old cannon knockback
 		cvar_ref_tf_damageforcescale_other.FloatValue = TF_CANNONBALL_FORCE_SCALE;
 
-		float size[3], mins[3];
-		GetEntPropVector(client, Prop_Send, "m_vecMaxs", size);
-		GetEntPropVector(client, Prop_Send, "m_vecMins", mins);
-		SubtractVectors(size, mins, size);
-
-		float damage = LoadFromAddress(info + CTakeDamageInfo_m_flDamage, NumberType_Int32);
-
-		// DamageForce function, inlined
-		float force = damage * ((48.0 * 48.0 * 82.0) / (size[0] * size[1] * size[2])) * cvar_ref_tf_damageforcescale_other.FloatValue;
-		if (force > 1000.0) {
-			force = 1000.0;
-		}
-
 		// Adjust vertical axis for correct upward force
-		float force_z = TF_CANNONBALL_FORCE_UPWARD;
+		float size[3];
+		WorldAlignSize(client, size);
+		float damage = LoadFromAddress(info + CTakeDamageInfo_m_flDamage, NumberType_Int32);
+		float force = DamageForce(size, damage, cvar_ref_tf_damageforcescale_other.FloatValue);
 
+		float force_z = TF_CANNONBALL_FORCE_UPWARD;
 		if (TF2_GetPlayerClass(client) == TFClass_Heavy) {
 			// Double knockback to compensate for it being halved
 			force_z *= 2.0;
@@ -7607,6 +7622,125 @@ MRESReturn DHookCallback_CTFPipebombLauncher_CanAttack_Pre(int entity, DHookRetu
 	return MRES_Ignored;
 }
 
+MRESReturn DHookCallback_CTFScatterGun_ApplyPostHitEffects_Pre(int entity, DHookParam parameters) {
+	if (
+		ItemIsEnabled(Wep_FaN) &&
+		TF2Attrib_HookValueInt(0, "set_scattergun_has_knockback", entity) == -1
+	) {
+		int victim = parameters.IsNull(2) ? -1 : parameters.Get(2);
+		int attacker = GetEntityOwner(entity);
+		if (
+			victim >= 1 && victim <= MaxClients &&
+			attacker >= 1 && attacker <= MaxClients &&
+			!PlayerIsImmuneToPushback(victim)
+		) {
+			float pos1[3], pos2[3], dir[3];
+			WorldSpaceCenter(attacker, pos1);
+			WorldSpaceCenter(victim, pos2);
+			SubtractVectors(pos2, pos1, dir);
+			float distance_sq = GetVectorDistance(pos1, pos2, true);
+			NormalizeVector(dir, dir);
+
+			float size[3];
+			WorldAlignSize(victim, size);
+			float impulse[3], damage, force, stun_dur;
+
+			if (GetItemVariant(Wep_FaN) == 0) {
+				// pre-2010
+				if (
+					GetEntProp(victim, Prop_Send, "m_iWeaponKnockbackID") > -1 ||
+					distance_sq > SQUARED(400.0)
+				) {
+					return MRES_Ignored;
+				}
+
+				Address info = parameters.Get(1);
+				damage = LoadFromAddress(info + CTakeDamageInfo_m_flDamage, NumberType_Int32);
+				force = DamageForce(size, damage, TF2Attrib_HookValueFloat(4.0, "scattergun_knockback_mult", entity));
+
+				impulse[0] = dir[0] * force;
+				impulse[1] = dir[1] * force;
+				impulse[2] = dir[2] * force + JUMP_SPEED + 20.0;
+
+				stun_dur = 0.3;
+			}
+			else {
+				// pre-classless
+				if (distance_sq > SQUARED(500.0)) {
+					return MRES_Ignored;
+				}
+
+				force = DamageForce(size, 60.0, TF2Attrib_HookValueFloat(6.0, "scattergun_knockback_mult", entity));
+				impulse[0] = dir[0] * force;
+				impulse[1] = dir[1] * force;
+				impulse[2] = dir[2] * force + JUMP_SPEED;
+
+				if (distance_sq > SQUARED(200.0) && distance_sq < SQUARED(500.0)) {
+					ScaleVector(impulse, ValveRemapVal(SquareRoot(distance_sq), 200.0, 500.0, 1.0, 0.5));
+				}
+
+				stun_dur = 0.4;
+				SetEntPropEnt(victim, Prop_Data, "m_hGroundEntity", -1);
+			}
+
+			SetEntPropVector(victim, Prop_Data, "m_vecAbsVelocity", NULL_VECTOR);
+			ApplyGenericPushbackImpulse(victim, impulse, attacker);
+			TF2_StunPlayer(victim, stun_dur, 1.0, TF_STUNFLAG_SLOWDOWN | TF_STUNFLAG_LIMITMOVEMENT, attacker);
+			SetEntProp(victim, Prop_Send, "m_iWeaponKnockbackID", GetClientUserId(attacker));
+		}
+	}
+	return MRES_Ignored;
+}
+
+MRESReturn DHookCallback_CTFScatterGun_FireBullet_Pre(int entity, DHookParam parameters) {
+	if (
+		ItemIsEnabled(Wep_FaN) &&
+		TF2Attrib_HookValueInt(0, "set_scattergun_has_knockback", entity) == -1
+	) {
+		int owner = GetEntityOwner(entity);
+		if (
+			owner >= 1 && owner <= MaxClients &&
+			GameRules_GetProp("m_iRoundState") != GR_STATE_PREROUND &&
+			!(GetEntityFlags(owner) & FL_ONGROUND) &&
+			!players[owner].fan_jump_used
+		) {
+			players[owner].fan_jump_used = true;
+
+			float angles[3], fwd[3], right[3], up[3];
+			GetClientAbsAngles(owner, angles);
+			GetAngleVectors(angles, fwd, right, up);
+
+			float velocity[3];
+			GetEntPropVector(owner, Prop_Data, "m_vecAbsVelocity", velocity);
+			float right_velocity = GetVectorDotProduct(velocity, right);
+			float up_velocity = GetVectorDotProduct(velocity, up);
+
+			float new_velocity[3];
+			new_velocity[0] = fwd[0] * -300.0 + right[0] * right_velocity + up[0] * up_velocity;
+			new_velocity[1] = fwd[1] * -300.0 + right[1] * right_velocity + up[1] * up_velocity;
+
+			float stun_dur;
+			if (GetItemVariant(Wep_FaN) == 0) {
+				// pre-2010
+				new_velocity[2] = fwd[2] * -300.0 + right[2] * right_velocity + up[2] * up_velocity;
+				stun_dur = 0.3;
+			}
+			else {
+				// pre-classless
+				new_velocity[2] = JUMP_SPEED;
+				stun_dur = 0.4;
+			}
+
+			SetEntPropVector(owner, Prop_Data, "m_vecAbsVelocity", new_velocity);
+			float impulse[3] = {0.0, 0.0, 50.0};
+			SDKCall(sdkcall_CTFPlayer_ApplyAbsVelocityImpulse, owner, impulse);
+			TF2_StunPlayer(owner, stun_dur, 1.0, TF_STUNFLAG_SLOWDOWN | TF_STUNFLAG_LIMITMOVEMENT, owner);
+			SetEntityFlags(owner, GetEntityFlags(owner) & ~FL_ONGROUND);
+		}
+	}
+	return MRES_Ignored;
+}
+
 // stocks
 
 stock bool PlayerIsUbered(int client) {
@@ -7624,6 +7758,24 @@ stock bool PlayerIsInvulnerable(int client) {
 		TF2_IsPlayerInCondition(client, TFCond_Bonked) ||
 		TF2_IsPlayerInCondition(client, TFCond_PasstimeInterception)
 	);
+}
+
+stock bool PlayerIsImmuneToPushback(int client) {
+	if (
+		TF2_IsPlayerInCondition(client, TFCond_MegaHeal) ||
+		TF2_IsPlayerInCondition(client, TFCond_RuneKnockout) ||
+		TF2_IsPlayerInCondition(client, TFCond_ImmuneToPushback)
+	) {
+		return true;
+	}
+	if (
+		TF2_GetPlayerClass(client) == TFClass_Heavy &&
+		TF2_IsPlayerInCondition(client, TFCond_Slowed) &&
+		TF2Attrib_HookValueInt(0, "spunup_push_force_immunity", client) > 0
+	) {
+		return true;
+	}
+	return false;
 }
 
 TFCond critboosts[] =
@@ -7835,4 +7987,71 @@ stock float ValveRemapVal(float val, float a, float b, float c, float d) {
 	if (tmp > 1.0) tmp = 1.0;
 
 	return (c + ((d - c) * tmp));
+}
+
+stock void WorldSpaceCenter(const int entity, float center[3]) {
+	float origin[3], mins[3], maxs[3], center_offset[3];
+	GetEntPropVector(entity, Prop_Send, "m_vecOrigin", origin);
+	GetEntPropVector(entity, Prop_Send, "m_vecMins", mins);
+	GetEntPropVector(entity, Prop_Send, "m_vecMaxs", maxs);
+	AddVectors(mins, maxs, center_offset);
+	ScaleVector(center_offset, 0.5);
+	AddVectors(origin, center_offset, center);
+}
+
+stock void WorldAlignSize(const int entity, float size[3]) {
+	float mins[3], maxs[3];
+	GetEntPropVector(entity, Prop_Send, "m_vecMaxs", maxs);
+	GetEntPropVector(entity, Prop_Send, "m_vecMins", mins);
+	SubtractVectors(maxs, mins, size);
+}
+
+stock float DamageForce(const float size[3], float damage, float scale) { 
+	float force = damage * ((48.0 * 48.0 * 82.0) / (size[0] * size[1] * size[2])) * scale;
+	if (force > 1000.0) {
+		force = 1000.0;
+	}
+	return force;
+}
+
+// This is a mirror of CTFPlayer::ApplyGenericPushbackImpulse
+// Applies an airblast-like impulse to the player
+stock void ApplyGenericPushbackImpulse(int client, const float impulse[3], int attacker) {
+	if (!IsClientInGame(client) || PlayerIsImmuneToPushback(client))
+		return;
+	
+	if (
+		attacker >= 1 && attacker <= MaxClients &&
+		GameRules_GetProp("m_bTruceActive", 1)
+	) {
+		float center[3];
+		WorldSpaceCenter(attacker, center);
+		if (
+			!TF2Util_IsPointInRespawnRoom(center, attacker, true) &&
+			(
+				TF2_GetClientTeam(attacker) == TFTeam_Red ||
+				TF2_GetClientTeam(attacker) == TFTeam_Blue
+			)
+		) {
+			return;
+		}
+	}
+
+	float force[3];
+	force[0] = impulse[0];
+	force[1] = impulse[1];
+	force[2] = impulse[2];
+
+	ScaleVector(force, TF2Attrib_HookValueFloat(1.0, "airblast_vulnerability_multiplier", client));
+
+	if ((GetEntityFlags(client) & FL_ONGROUND) && force[2] < JUMP_SPEED) {
+		force[2] = JUMP_SPEED;
+	}
+
+	force[2] = TF2Attrib_HookValueFloat(force[2], "airblast_vertical_vulnerability_multiplier", client);
+
+	SetEntityFlags(client, GetEntityFlags(client) & ~FL_ONGROUND);
+	TF2_AddCondition(client, TFCond_KnockedIntoAir);
+
+	SDKCall(sdkcall_CTFPlayer_ApplyAbsVelocityImpulse, client, force);
 }
