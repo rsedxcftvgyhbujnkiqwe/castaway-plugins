@@ -57,11 +57,8 @@ public Plugin myinfo = {
 
 #define MAX_NETWORKED_ENTITIES 2048
 #define MAX_VARIANTS 3 // not including base version, increase as needed
-#define TF_COND_RESIST_OFFSET 58
 #define STUNFLAG_RESIST_DAMAGE (1 << 9) // No such flag exists in the game, used here for 2009 Sandman
-#define SOLID_BSP 1 // brush model
-#define FSOLID_NOT_SOLID 0x0004
-#define TFCOLLISION_GROUP_RESPAWNROOMS 25 // only collides with players
+#define SQUARED(%1) ((%1) * (%1))
 
 enum
 {
@@ -108,7 +105,12 @@ int resistance_mapping[] =
 #define FLIGHT_TIME_TO_MAX_STUN_NEW	0.8
 #define TF_CANNONBALL_FORCE_SCALE 80.0
 #define TF_CANNONBALL_FORCE_UPWARD 300.0
+#define GR_STATE_PREROUND 3
 #define GR_STATE_TEAM_WIN 5
+#define SOLID_BSP 1 // brush model
+#define FSOLID_NOT_SOLID 0x0004
+#define TFCOLLISION_GROUP_RESPAWNROOMS 25 // only collides with players
+#define JUMP_SPEED 268.3281572999747
 
 enum
 {
@@ -153,19 +155,6 @@ enum
 	TF_AMMO_GRENADES2,
 	TF_AMMO_GRENADES3,	// Utility Slot Grenades
 	TF_AMMO_COUNT,
-};
-
-enum
-{
-	MEDIGUN_CHARGE_INVALID = -1,
-	MEDIGUN_CHARGE_INVULN = 0,
-	MEDIGUN_CHARGE_CRITICALBOOST,
-	MEDIGUN_CHARGE_MEGAHEAL,
-	MEDIGUN_CHARGE_BULLET_RESIST,
-	MEDIGUN_CHARGE_BLAST_RESIST,
-	MEDIGUN_CHARGE_FIRE_RESIST,
-
-	MEDIGUN_NUM_CHARGE_TYPES,
 };
 
 enum
@@ -215,6 +204,14 @@ enum
 	PATTACH_ROOTBONE_FOLLOW,		// Create at the root bone of the entity, and update to follow
 
 	MAX_PATTACH_TYPES,
+};
+
+enum
+{
+	MEDIGUN_STANDARD = 0,
+	MEDIGUN_UBER,
+	MEDIGUN_QUICKFIX,
+	MEDIGUN_RESIST,
 };
 
 enum OperatingSystem
@@ -276,9 +273,6 @@ enum struct Player {
 	float weapon_switch_time;
 	bool deny_metal_collection;
 	int bazaar_shot;
-	bool using_vaccinator_uber;
-	float vaccinator_charge;
-	float vaccinator_charge_end;
 	int stun_frame;
 	int stun_inflictor;
 	int fireproof_frame;
@@ -292,6 +286,8 @@ enum struct Player {
 	int minisentry_hit_frame;
 	float sniper_quickscope_fov_time;
 	bool sniper_quickscope_modified;
+	int dalokohs_frame;
+	bool fan_jump_used;
 }
 
 enum struct Entity {
@@ -335,6 +331,9 @@ ConVar cvar_ref_tf_scout_stunball_base_duration;
 ConVar cvar_ref_tf_stealth_damage_reduction;
 ConVar cvar_ref_tf_sticky_airdet_radius;
 ConVar cvar_ref_weapon_medigun_charge_rate;
+ConVar cvar_ref_weapon_medigun_chargerelease_rate;
+ConVar cvar_ref_weapon_medigun_resist_num_chunks;
+ConVar cvar_ref_weapon_vaccinator_resist_duration;
 
 Handle sdkcall_JarExplode;
 Handle sdkcall_GetMaxHealth;
@@ -342,6 +341,7 @@ Handle sdkcall_CTFWeaponBaseGun_GetProjectileDamage;
 Handle sdkcall_CTFWeaponBaseGun_GetWeaponSpread;
 Handle sdkcall_CTFSniperRifle_SniperRifleChargeRateMod;
 Handle sdkcall_CTFWeaponBase_SecondaryAttack;
+Handle sdkcall_CTFPlayer_ApplyAbsVelocityImpulse;
 
 DynamicHook dhook_CTFWeaponBase_PrimaryAttack;
 DynamicHook dhook_CTFWeaponBase_SecondaryAttack;
@@ -368,6 +368,8 @@ DynamicHook dhook_CTFWeaponBase_GetSpeedMod;
 DynamicHook dhook_CTFGameRules_PlayerMayCapturePoint;
 DynamicHook dhook_CTFWeaponBaseGrenadeProj_InitGrenade;
 DynamicHook dhook_CTFSniperRifle_CanFireCriticalShot;
+DynamicHook dhook_CTFWeaponBase_ApplyPostHitEffects;
+DynamicHook dhook_CTFWeaponBase_FireBullet;
 
 DynamicDetour dhook_CTFPlayer_CanDisguise;
 DynamicDetour dhook_CTFPlayer_CalculateMaxSpeed;
@@ -432,7 +434,6 @@ DynamicDetour dhook_CTFAmmoPack_MakeHolidayPack;
 // EntData offsets derived from SendProps
 int CBaseObject_m_flHealth;
 int CObjectSentrygun_m_flShieldFadeTime;
-int CWeaponMedigun_m_bReloadDown;
 int CTFPlayerShared_m_flFeignDeathEnd;
 int CTFLunchBox_m_hThrownPowerUp;
 int CTFWeaponBase_m_bCurrentAttackIsDuringDemoCharge;
@@ -440,6 +441,9 @@ int CTFPlayerShared_m_fEnergyDrinkConsumeRate;
 int CTFStunBall_m_flCreationTime;
 int CTFPlayer_m_bIsTeleportingUsingEurekaEffect;
 int CTFPlayer_m_eEurekaTeleportTarget;
+int CWeaponMedigun_m_flReleaseStartedAt;
+int CWeaponMedigun_m_bAttack2Down;
+int CWeaponMedigun_m_flEndResistCharge;
 
 // Offsets loaded from gamedata
 int CTFPlayer_m_flTauntNextStartTime;
@@ -534,6 +538,7 @@ enum
 	Wep_Eviction,
 	Wep_FistsSteel,
 	Wep_Cleaver, // Flying Guillotine
+	Wep_FaN,
 	Wep_GRU, // Gloves of Running Urgently
 	Wep_Gunboats,
 	Wep_Gunslinger,
@@ -787,6 +792,8 @@ public void OnPluginStart() {
 	ItemVariant(Wep_FistsSteel, "FistSteel_PreTB");
 	ItemVariant(Wep_FistsSteel, "FistSteel_Release");
 	ItemDefine("guillotine", "Guillotine_PreJI", CLASSFLAG_SCOUT, Wep_Cleaver);
+	ItemDefine("fan", "FaN_Pre2010", CLASSFLAG_SCOUT | ITEMFLAG_DISABLED, Wep_FaN);
+	ItemVariant(Wep_FaN, "FaN_PreClassless");
 	ItemDefine("glovesru", "GlovesRU_PreTB", CLASSFLAG_HEAVY, Wep_GRU);
 	ItemVariant(Wep_GRU, "GlovesRU_PrePyro");
 	ItemDefine("gunboats", "Gunboats_Release", CLASSFLAG_SOLDIER | ITEMFLAG_DISABLED, Wep_Gunboats);
@@ -915,6 +922,9 @@ public void OnPluginStart() {
 	cvar_ref_tf_stealth_damage_reduction = FindConVar("tf_stealth_damage_reduction");
 	cvar_ref_tf_sticky_airdet_radius = FindConVar("tf_sticky_airdet_radius");
 	cvar_ref_weapon_medigun_charge_rate = FindConVar("weapon_medigun_charge_rate");
+	cvar_ref_weapon_medigun_chargerelease_rate = FindConVar("weapon_medigun_chargerelease_rate");
+	cvar_ref_weapon_medigun_resist_num_chunks = FindConVar("weapon_medigun_resist_num_chunks");
+	cvar_ref_weapon_vaccinator_resist_duration = FindConVar("weapon_vaccinator_resist_duration");
 
 	RegConsoleCmd("sm_revert", Command_Menu, (PLUGIN_NAME ... " - Open reverts menu"), 0);
 	RegConsoleCmd("sm_reverts", Command_Menu, (PLUGIN_NAME ... " - Open reverts menu"), 0);
@@ -971,6 +981,11 @@ public void OnPluginStart() {
 		PrepSDKCall_SetFromConf(conf, SDKConf_Virtual, "CTFWeaponBase::SecondaryAttack");
 		sdkcall_CTFWeaponBase_SecondaryAttack = EndPrepSDKCall();
 
+		StartPrepSDKCall(SDKCall_Player);
+		PrepSDKCall_SetFromConf(conf, SDKConf_Signature, "CTFPlayer::ApplyAbsVelocityImpulse");
+		PrepSDKCall_AddParameter(SDKType_Vector, SDKPass_Pointer);
+		sdkcall_CTFPlayer_ApplyAbsVelocityImpulse = EndPrepSDKCall();
+
 		dhook_CTFWeaponBase_PrimaryAttack = DynamicHook.FromConf(conf, "CTFWeaponBase::PrimaryAttack");
 		dhook_CTFWeaponBase_SecondaryAttack = DynamicHook.FromConf(conf, "CTFWeaponBase::SecondaryAttack");
 		dhook_CTFBaseRocket_GetRadius = DynamicHook.FromConf(conf, "CTFBaseRocket::GetRadius");
@@ -996,6 +1011,9 @@ public void OnPluginStart() {
 		dhook_CTFWeaponBaseGrenadeProj_InitGrenade = DynamicHook.FromConf(conf, "CTFWeaponBaseGrenadeProj::InitGrenade");
 		dhook_CTFWeaponBase_CanAttack = DynamicHook.FromConf(conf, "CTFWeaponBase::CanAttack");
 		dhook_CTFSniperRifle_CanFireCriticalShot = DynamicHook.FromConf(conf, "CTFSniperRifle::CanFireCriticalShot");
+		dhook_CTFWeaponBase_ApplyPostHitEffects = DynamicHook.FromConf(conf, "CTFWeaponBase::ApplyPostHitEffects");
+		dhook_CTFWeaponBase_FireBullet = DynamicHook.FromConf(conf, "CTFWeaponBase::FireBullet");
+
 		dhook_CTFPlayer_CanDisguise = DynamicDetour.FromConf(conf, "CTFPlayer::CanDisguise");
 		dhook_CTFPlayer_CalculateMaxSpeed = DynamicDetour.FromConf(conf, "CTFPlayer::TeamFortress_CalculateMaxSpeed");
 		dhook_CTFPlayer_AddToSpyKnife = DynamicDetour.FromConf(conf, "CTFPlayer::AddToSpyKnife");
@@ -1112,7 +1130,6 @@ public void OnPluginStart() {
 		// EntData offsets
 		CBaseObject_m_flHealth = FindSendPropInfo("CBaseObject", "m_bHasSapper") - 4;
 		CObjectSentrygun_m_flShieldFadeTime = FindSendPropInfo("CObjectSentrygun", "m_nShieldLevel") + 4;
-		CWeaponMedigun_m_bReloadDown = FindSendPropInfo("CWeaponMedigun", "m_nChargeResistType") + 11;
 		CTFPlayerShared_m_flFeignDeathEnd = FindSendPropInfo("CTFPlayer", "m_bFeignDeathReady") - 4;
 		CTFLunchBox_m_hThrownPowerUp = FindSendPropInfo("CTFLunchBox", "m_bBroken") - 4;
 		CTFWeaponBase_m_bCurrentAttackIsDuringDemoCharge = FindSendPropInfo("CTFWeaponBase", "m_flReloadPriorNextFire") + 12;
@@ -1120,6 +1137,9 @@ public void OnPluginStart() {
 		CTFStunBall_m_flCreationTime = FindSendPropInfo("CTFStunBall", "m_iType") + 4;
 		CTFPlayer_m_bIsTeleportingUsingEurekaEffect = FindSendPropInfo("CTFPlayer", "m_flKartNextAvailableBoost") + 8;
 		CTFPlayer_m_eEurekaTeleportTarget = FindSendPropInfo("CTFPlayer", "m_flHandScale") + 16;
+		CWeaponMedigun_m_flReleaseStartedAt = FindSendPropInfo("CWeaponMedigun", "m_flChargeLevel") - 8;
+		CWeaponMedigun_m_bAttack2Down = FindSendPropInfo("CWeaponMedigun", "m_nChargeResistType") + 9;
+		CWeaponMedigun_m_flEndResistCharge = FindSendPropInfo("CWeaponMedigun", "m_nChargeResistType") + 12;
 	}
 
 	// this is done this way so all failures are logged simultaneously rather than one by one
@@ -1133,6 +1153,7 @@ public void OnPluginStart() {
 	VALIDATE_HANDLE(sdkcall_CTFWeaponBaseGun_GetWeaponSpread);
 	VALIDATE_HANDLE(sdkcall_CTFSniperRifle_SniperRifleChargeRateMod);
 	VALIDATE_HANDLE(sdkcall_CTFWeaponBase_SecondaryAttack);
+	VALIDATE_HANDLE(sdkcall_CTFPlayer_ApplyAbsVelocityImpulse);
 
 	VALIDATE_HANDLE(dhook_CTFWeaponBase_PrimaryAttack);
 	VALIDATE_HANDLE(dhook_CTFWeaponBase_SecondaryAttack);
@@ -1159,6 +1180,9 @@ public void OnPluginStart() {
 	VALIDATE_HANDLE(dhook_CTFWeaponBaseGrenadeProj_InitGrenade);
 	VALIDATE_HANDLE(dhook_CTFWeaponBase_CanAttack);
 	VALIDATE_HANDLE(dhook_CTFSniperRifle_CanFireCriticalShot);
+	VALIDATE_HANDLE(dhook_CTFWeaponBase_ApplyPostHitEffects);
+	VALIDATE_HANDLE(dhook_CTFWeaponBase_FireBullet);
+
 	VALIDATE_HANDLE(dhook_CTFPlayer_CanDisguise);
 	VALIDATE_HANDLE(dhook_CTFPlayer_CalculateMaxSpeed);
 	VALIDATE_HANDLE(dhook_CTFPlayer_AddToSpyKnife);
@@ -1224,7 +1248,6 @@ public void OnPluginStart() {
 	dhook_CTFPlayerShared_AddToSpyCloakMeter.Enable(Hook_Pre, DHookCallback_CTFPlayerShared_AddToSpyCloakMeter_Pre);
 	dhook_CWeaponMedigun_FindAndHealTargets.Enable(Hook_Pre, DHookCallback_CWeaponMedigun_FindAndHealTargets_Pre);
 	dhook_CTFLunchBox_ApplyBiteEffects.Enable(Hook_Pre, DHookCallback_CTFLunchBox_ApplyBiteEffects_Pre);
-	dhook_CTFLunchBox_ApplyBiteEffects.Enable(Hook_Post, DHookCallback_CTFLunchBox_ApplyBiteEffects_Post);
 	dhook_CTFPlayer_PickupWeaponFromOther.Enable(Hook_Post, DHookCallback_CTFPlayer_PickupWeaponFromOther_Post);
 	dhook_CTFDroppedWeapon_ChargeLevelDegradeThink.Enable(Hook_Pre, DHookCallback_CTFDroppedWeapon_ChargeLevelDegradeThink_Pre);
 	dhook_CTFPlayerShared_StunPlayer.Enable(Hook_Pre, DHookCallback_CTFPlayerShared_StunPlayer_Pre);
@@ -1591,6 +1614,7 @@ public void OnGameFrame() {
 						}
 						else if (GetEntityFlags(idx) & FL_ONGROUND) {
 							players[idx].scout_airdash_count = 0;
+							players[idx].fan_jump_used = false;
 						}
 
 						if (players[idx].scout_airdash_count >= 1) {
@@ -1750,6 +1774,7 @@ public void OnGameFrame() {
 				} else {
 					// reset if player isn't scout
 					players[idx].is_under_hype = false;
+					players[idx].fan_jump_used = false;
 				}
 
 				if (TF2_GetPlayerClass(idx) == TFClass_Soldier) {
@@ -1832,50 +1857,45 @@ public void OnGameFrame() {
 									SetEntPropFloat(weapon, Prop_Send, "m_flChargeLevel", players[idx].medic_amputator_current_uber);
 								}
 
-								// pre-GM vaccinator stuff
+								// pre-GM vaccinator: the bubble follows the heal target and dies with the charge release
 								if (
 									GetItemVariant(Wep_Vaccinator) == 1 &&
-									GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex") == 998
+									TF2Attrib_HookValueInt(MEDIGUN_STANDARD, "set_weapon_mode", weapon) == MEDIGUN_RESIST
 								) {
-									int patient = GetEntPropEnt(weapon, Prop_Send, "m_hHealingTarget");
-									TFCond resistance = view_as<TFCond>(GetResistType(weapon) + TF_COND_RESIST_OFFSET);
+									TFCond resistance = TFCond_UberBulletResist + view_as<TFCond>(GetEntProp(weapon, Prop_Send, "m_nChargeResistType"));
 
-									if (players[idx].using_vaccinator_uber) {
-										// Deplete Vaccinator charge
-										players[idx].vaccinator_charge -= 0.25 * 0.5 * GetTickInterval();
-										// End Vaccinator charge, and remove the resist conditions
-										if (players[idx].vaccinator_charge <= players[idx].vaccinator_charge_end) {
-											players[idx].using_vaccinator_uber = false;
-											TF2_RemoveCondition(idx, resistance);
+									int patient = GetEntPropEnt(weapon, Prop_Send, "m_hHealingTarget");
+									if (patient < 1 || patient > MaxClients) {
+										patient = 0;
+									}
+
+									if (GetEntProp(weapon, Prop_Send, "m_bChargeRelease")) {
+										// move the bubble when the heal target changes
+										if (patient != entities[weapon].patient) {
+											int patient_prev = entities[weapon].patient;
 											if (
-												patient >= 1 &&
-												patient <= MaxClients
+												patient_prev >= 1 && patient_prev <= MaxClients &&
+												IsClientInGame(patient_prev) &&
+												TF2_IsPlayerInCondition(patient_prev, resistance) &&
+												TF2Util_GetPlayerConditionProvider(patient_prev, resistance) == idx
 											) {
-												TF2_RemoveCondition(patient, resistance);
+												TF2_RemoveCondition(patient_prev, resistance);
 											}
-										} else {
-											SetEntPropFloat(weapon, Prop_Send, "m_flChargeLevel", players[idx].vaccinator_charge);
+											if (
+												patient > 0 &&
+												patient != idx &&
+												!TF2_IsPlayerInCondition(patient, resistance)
+											) {
+												int chunks = cvar_ref_weapon_medigun_resist_num_chunks.IntValue;
+												timer = chunks > 0 ? UberchargeReleaseRate(idx) / float(chunks) : 2.0;
+												TF2_AddCondition(patient, resistance, timer, idx);
+											}
+											entities[weapon].patient = patient;
 										}
 									}
-									// If heal target changes or weapons are switched, remove/add the resist conditions if ubered
-									if (
-										entities[weapon].patient != patient ||
-										weapon != GetEntPropEnt(idx, Prop_Send, "m_hActiveWeapon")
-									) {
-										if (
-											patient >= 1 &&
-											patient <= MaxClients
-										) {
-											if (players[idx].using_vaccinator_uber)
-												TF2_AddCondition(patient, resistance, 2.0, idx);
-										}
-										if (
-											entities[weapon].patient >= 1 &&
-											entities[weapon].patient <= MaxClients
-										) {
-											TF2_RemoveCondition(entities[weapon].patient, resistance);
-										}
-										entities[weapon].patient = patient;
+									else if (entities[weapon].patient != -1) {
+										// release over: drop the resist from everyone we handed it to
+										EndVaccinatorBubble(weapon, idx);
 									}
 								}
 							}
@@ -1883,9 +1903,6 @@ public void OnGameFrame() {
 					}
 				} else {
 					// reset if not medic
-					players[idx].using_vaccinator_uber = false;
-					players[idx].vaccinator_charge = 0.0;
-					players[idx].vaccinator_charge_end = 0.0;
 					players[idx].medic_amputator_current_uber = -1.0;
 				}
 
@@ -2053,13 +2070,12 @@ public void OnGameFrame() {
 				// reset if player is dead
 				players[idx].scout_airdash_value = 0;
 				players[idx].scout_airdash_count = 0;
+				players[idx].old_health = -1;
 				players[idx].is_under_hype = false;
 				players[idx].holding_jump = false;
 				players[idx].deny_metal_collection = false;
-				players[idx].using_vaccinator_uber = false;
-				players[idx].vaccinator_charge = 0.0;
-				players[idx].vaccinator_charge_end = 0.0;
 				players[idx].medic_amputator_current_uber = -1.0;
+				players[idx].fan_jump_used = false;
 			}
 		}
 	}
@@ -2079,6 +2095,7 @@ public void OnGameFrame() {
 		cvar_ref_tf_feign_death_damage_scale.RestoreDefault();
 		cvar_ref_tf_stealth_damage_reduction.RestoreDefault();
 		cvar_ref_weapon_medigun_charge_rate.RestoreDefault();
+		cvar_ref_weapon_vaccinator_resist_duration.RestoreDefault();
 
 		// these cvars are global, set them to the desired value
 		SetConVarMaybe(cvar_ref_tf_fireball_radius, "30.0", ItemIsEnabled(Wep_DragonFury));
@@ -2092,9 +2109,6 @@ public void OnGameFrame() {
 public void OnClientConnected(int client) {
 	// reset these per player
 	//players[client].respawn = 0;
-	players[client].using_vaccinator_uber = false;
-	players[client].vaccinator_charge = 0.0;
-	players[client].vaccinator_charge_end = 0.0;
 	players[client].received_help_notice = false;
 	players[client].medic_amputator_current_uber = -1.0;
 
@@ -2114,6 +2128,20 @@ public void OnClientPutInServer(int client) {
 	dhook_CTFPlayer_Event_KilledOther.HookEntity(Hook_Pre, client, DHookCallback_CTFPlayer_Event_KilledOther_Pre);
 	dhook_CTFPlayer_Event_KilledOther.HookEntity(Hook_Post, client, DHookCallback_CTFPlayer_Event_KilledOther_Post);
 	dhook_CTFPlayer_TakeHealth.HookEntity(Hook_Pre, client, DHookCallback_CTFPlayer_TakeHealth_Pre);
+}
+
+public void OnClientDisconnect(int client) {
+	if (GetItemVariant(Wep_Vaccinator) == 1) {
+		// vanilla grants the deployed resist for a fixed duration and never removes it when the release ends,
+		// so a medic leaving mid-bubble would leave the patient with a resist whose provider is gone.
+		int weapon = GetPlayerWeaponSlot(client, TFWeaponSlot_Secondary);
+		if (
+			weapon > 0 &&
+			HasEntProp(weapon, Prop_Send, "m_nChargeResistType")
+		) {
+			EndVaccinatorBubble(weapon, client);
+		}
+	}
 }
 
 public void OnEntityCreated(int entity, const char[] class) {
@@ -2185,6 +2213,10 @@ public void OnEntityCreated(int entity, const char[] class) {
 	else if (StrEqual(class, "instanced_scripted_scene")) {
 		SDKHook(entity, SDKHook_SpawnPost, SDKHookCB_SpawnPost);
 	}
+	else if (StrEqual(class, "tf_weapon_scattergun")) {
+		dhook_CTFWeaponBase_ApplyPostHitEffects.HookEntity(Hook_Pre, entity, DHookCallback_CTFScatterGun_ApplyPostHitEffects_Pre);
+		dhook_CTFWeaponBase_FireBullet.HookEntity(Hook_Pre, entity, DHookCallback_CTFScatterGun_FireBullet_Pre);
+	}
 	else if (StrEqual(class, "tf_weapon_pipebomblauncher")) {
 		dhook_CTFWeaponBase_CanAttack.HookEntity(Hook_Pre, entity, DHookCallback_CTFPipebombLauncher_CanAttack_Pre);
 	}
@@ -2215,8 +2247,8 @@ public void OnEntityCreated(int entity, const char[] class) {
 		dhook_CTFWeaponBase_SecondaryAttack.HookEntity(Hook_Pre, entity, DHookCallback_CTFWeaponBase_SecondaryAttack_Pre);
 	}
 	else if (StrEqual(class, "tf_weapon_medigun")) {
-		dhook_CTFWeaponBase_SecondaryAttack.HookEntity(Hook_Pre, entity, DHookCallback_CTFWeaponBase_SecondaryAttack_Pre);
-		dhook_CBaseCombatWeapon_ItemPostFrame.HookEntity(Hook_Pre, entity, DHookCallback_CBaseCombatWeapon_ItemPostFrame_Pre);
+		dhook_CTFWeaponBase_SecondaryAttack.HookEntity(Hook_Pre, entity, DHookCallback_CWeaponMedigun_SecondaryAttack_Pre);
+		dhook_CTFWeaponBase_SecondaryAttack.HookEntity(Hook_Post, entity, DHookCallback_CWeaponMedigun_SecondaryAttack_Post);
 		dhook_CTFWeaponBase_WeaponReset.HookEntity(Hook_Pre, entity, DHookCallback_CWeaponMedigun_WeaponReset_Pre);
 		dhook_CTFWeaponBase_WeaponReset.HookEntity(Hook_Post, entity, DHookCallback_CWeaponMedigun_WeaponReset_Post);
 	}
@@ -2444,11 +2476,9 @@ Action OnAddCondition(int client, TFCond &condition, float &time, int &provider)
 		) {
 			if (
 				condition == TFCond_FireImmune &&
-				time == 1.0 &&
-				players[client].fireproof_frame != GetGameTickCount()
+				time == 1.0
 			) {
 				players[client].fireproof_frame = GetGameTickCount();
-				return Plugin_Handled;
 			}
 
 			if (
@@ -2765,6 +2795,9 @@ public void ApplyRevertsToItem(int entity) {
 				}
 			}
 		}
+		case 45: { if (ItemIsEnabled(Wep_FaN)) {
+			TF2Attrib_SetByDefIndex(entity, 44, -1.0); // scattergun has knockback
+		}}
 		case 416: { if (ItemIsEnabled(Wep_MarketGardener)) {
 			TF2Attrib_SetByDefIndex(entity, 5, 1.0); // fire rate penalty
 		}}
@@ -3081,24 +3114,23 @@ public void ApplyRevertsToItem(int entity) {
 				TF2Attrib_SetByDefIndex(entity, 551, 1.0); // special taunt
 			}
 		}
-		case 265: { switch (GetItemVariant(Wep_StickyJumper)) {
-			case 0: { // StkJumper_Pre2013 (Pyromania Update version)
-				TF2Attrib_SetByDefIndex(entity, 89, 0.0); // max pipebombs decreased
+		case 265: {
+			// common
+			if (ItemIsEnabled(Wep_StickyJumper)) {
+				TF2Attrib_SetByDefIndex(entity, 89, 0.0); // -0 max stickybombs out
 			}
-			case 1: { // StkJumper_Pre2013_Intel (Manniversary Update version)
-				TF2Attrib_SetByDefIndex(entity, 89, 0.0); // max pipebombs decreased
+			// specific
+			if (GetItemVariant(Wep_StickyJumper) >= 1) {
 				TF2Attrib_SetByDefIndex(entity, 400, 0.0); // cannot_pick_up_intelligence
 			}
-			case 2: { // StkJumper_Pre2011 (December 22, 2010 version)
+			if (GetItemVariant(Wep_StickyJumper) == 2) {
 				TF2Attrib_SetByDefIndex(entity, 15, 1.0); // crit mod disabled
-				TF2Attrib_SetByDefIndex(entity, 61, 2.00); // 100% fire damage vulnerability on wearer
-				TF2Attrib_SetByDefIndex(entity, 65, 2.00); // 100% explosive damage vulnerability on wearer
-				TF2Attrib_SetByDefIndex(entity, 67, 2.00); // 100% bullet damage vulnerability on wearer
-				TF2Attrib_SetByDefIndex(entity, 89, 0.0); // max pipebombs decreased
-				TF2Attrib_SetByDefIndex(entity, 207, 0.0); // remove self blast dmg; blast dmg to self increased (only works for the weapon itself)
-				TF2Attrib_SetByDefIndex(entity, 400, 0.0); // cannot_pick_up_intelligence
+				TF2Attrib_SetByDefIndex(entity, 61, 2.0); // 100% fire damage vulnerability on wearer
+				TF2Attrib_SetByDefIndex(entity, 65, 2.0); // 100% explosive damage vulnerability on wearer
+				TF2Attrib_SetByDefIndex(entity, 67, 2.0); // 100% bullet damage vulnerability on wearer
+				TF2Attrib_SetByDefIndex(entity, 181, 2.0); // no self blast dmg (mode 2 to tank all self blast damage)
 			}
-		}}
+		}
 		case 131, 1144: { if (ItemIsEnabled(Wep_CharginTarge)) {
 			TF2Attrib_SetByDefIndex(entity, 64, 0.6); // dmg taken from blast reduced
 			TF2Attrib_SetByDefIndex(entity, 527, 1.0); // afterburn immunity
@@ -3139,16 +3171,24 @@ public void ApplyRevertsToItem(int entity) {
 			TF2Attrib_SetByDefIndex(entity, 1, 0.65); // -35% damage penalty
 			TF2Attrib_SetByDefIndex(entity, 149, 8.0); // On Hit: Bleed for 8 seconds
 		}}
-		case 998: { switch (GetItemVariant(Wep_Vaccinator)) {
-			case 0: { // Pre-Tough Break
+		case 998: {
+			// common
+			if (ItemIsEnabled(Wep_Vaccinator)) {
 				TF2Attrib_SetByDefIndex(entity, 10, 1.50); // +50% ÜberCharge rate
-				TF2Attrib_SetByDefIndex(entity, 739, 0.34); // -66% ÜberCharge rate on Overhealed patients
 			}
-			case 1: { // Pre-Gun Mettle
-				TF2Attrib_SetByDefIndex(entity, 10, 1.50); // +50% ÜberCharge rate
-				TF2Attrib_SetByDefIndex(entity, 739, 1.00); // -0% ÜberCharge rate on Overhealed patients
+			// specific
+			switch (GetItemVariant(Wep_Vaccinator)) {
+				case 0: { // Pre-Tough Break
+					TF2Attrib_SetByDefIndex(entity, 739, 0.34); // -66% ÜberCharge rate on Overhealed patients
+				}
+				case 1: { // Pre-Gun Mettle
+					TF2Attrib_SetByDefIndex(entity, 509, 0.03); // medigun crit bullet percent bar deplete
+					TF2Attrib_SetByDefIndex(entity, 510, 0.75); // medigun crit blast percent bar deplete
+					TF2Attrib_SetByDefIndex(entity, 511, 0.01); // medigun crit fire percent bar deplete
+					TF2Attrib_SetByDefIndex(entity, 739, 1.00); // -0% ÜberCharge rate on Overhealed patients
+				}
 			}
-		}}
+		}
 		case 173: { if (ItemIsEnabled(Wep_VitaSaw)) {
 			TF2Attrib_SetByDefIndex(entity, 188, 20.0); // preserve ubercharge (doesn't work)
 			TF2Attrib_SetByDefIndex(entity, 811, 0.0); // ubercharge preserved on spawn max
@@ -3388,6 +3428,7 @@ void CacheWeapons(int client, bool spawn_event = false) {
 					case 416: player_weapons[client][Wep_MarketGardener] = true;
 					case 239, 1084, 1100: player_weapons[client][Wep_GRU] = true;
 					case 812, 833: player_weapons[client][Wep_Cleaver] = true;
+					case 45: player_weapons[client][Wep_FaN] = true;
 					case 56, 1005, 1092: player_weapons[client][Wep_Huntsman] = true;
 					case 142: player_weapons[client][Wep_Gunslinger] = true;
 #if defined MEMORY_PATCHES
@@ -4595,7 +4636,6 @@ Action SDKHookCB_OnTakeDamageAlive(
 	int weapon1;
 	int health_cur;
 	int health_max;
-	int healer;
 	float rage;
 
 	bool resist_damage = weapon <= 0 || TF2Attrib_HookValueInt(0, "mod_pierce_resists_absorbs", weapon) == 0;
@@ -4671,82 +4711,38 @@ Action SDKHookCB_OnTakeDamageAlive(
 			}
 
 			if (ItemIsEnabled(Wep_Vaccinator)) {
-				for (int i = 0; i < GetEntProp(victim, Prop_Send, "m_nNumHealers"); i++) {
-					healer = TF2Util_GetPlayerHealer(victim, i);
-
-					if (
-						healer >= 1 &&
-						healer <= MaxClients
-					) {
-						weapon1 = GetPlayerWeaponSlot(healer, TFWeaponSlot_Secondary);
-						if (weapon1 > 0) {
-							GetEntityClassname(weapon1, class, sizeof(class));
-							if (
-								StrEqual(class, "tf_weapon_medigun") &&
-								GetEntProp(weapon1, Prop_Send, "m_iItemDefinitionIndex") == 998
-							) {
-								// vaccinator heal medic when patient takes damage
-								if (
-									attacker != victim &&
-									damage_type & resistance_mapping[GetResistType(weapon1)]
-								) {
-									if (
-										damage_type != DMG_BURN &&
-										victim != healer
-									) {
-										float resist_heal = damage * (GetItemVariant(Wep_Vaccinator) == 0 ? 0.10 : 0.25); // 10% for pre-TB, 25% for pre-GM
-										int resist_heal_ceil = RoundToCeil(resist_heal);
-
-										// Fire heal event
-										Handle event = CreateEvent("player_healonhit", true);
-										SetEventInt(event, "amount", resist_heal_ceil);
-										SetEventInt(event, "entindex", healer);
-										FireEvent(event);
-
-										// Take health
-										TF2Util_TakeHealth(healer, float(resist_heal_ceil));
-									}
-								}
-								// pre-GM vaccinator drain uber on crits
-								if (
-									GetItemVariant(Wep_Vaccinator) == 1 &&
-									damage_type & DMG_CRIT &&
-									players[healer].using_vaccinator_uber
-								) {
-									if (damage_type & resistance_mapping[0]) // bullet
-										players[healer].vaccinator_charge -= 0.03;
-									else if (damage_type & resistance_mapping[1]) // explosive
-										players[healer].vaccinator_charge -= 0.75;
-									else if (damage_type & resistance_mapping[2]) // fire
-										players[healer].vaccinator_charge -= 0.01;
-									SetEntPropFloat(weapon1, Prop_Send, "m_flChargeLevel", floatMax(players[healer].vaccinator_charge, 0.0));
-								}
-							}
-						}
-					}
+				if (damage_type & resistance_mapping[0]) {
+					VaccinatorHealOnMatchedDamage(victim, TFCond_UberBulletResist, TFCond_SmallBulletResist, damage);
 				}
-			}
+				if (damage_type & resistance_mapping[1]) {
+					VaccinatorHealOnMatchedDamage(victim, TFCond_UberBlastResist, TFCond_SmallBlastResist, damage);
+				}
+				if (damage_type & resistance_mapping[2]) {
+					VaccinatorHealOnMatchedDamage(victim, TFCond_UberFireResist, TFCond_SmallFireResist, damage);
+				}
 
-			// pre-GM vaccinator full crit resist
-			if (
-				GetItemVariant(Wep_Vaccinator) == 1 &&
-				damage_type & DMG_CRIT
-			) {
 				if (
-					damage_type & resistance_mapping[0] &&
-					TF2_IsPlayerInCondition(victim, TFCond_SmallBulletResist) ||
-					damage_type & resistance_mapping[1] &&
-					TF2_IsPlayerInCondition(victim, TFCond_SmallBlastResist) ||
-					damage_type & resistance_mapping[2] &&
-					TF2_IsPlayerInCondition(victim, TFCond_SmallFireResist)
+					GetItemVariant(Wep_Vaccinator) == 1 &&
+					damage_type & DMG_CRIT
 				) {
-					// Resist critical damage for this frame
-					TF2Attrib_AddCustomPlayerAttribute(
-						victim,
-						"dmg taken from crit increased",
-						TF2_IsPlayerInCondition(victim, TFCond_HealingDebuff) ? 0.20 : 0.0,
-						0.001
-					);
+					if (damage_type & resistance_mapping[0]) {
+						VaccinatorHandleCrits(
+							victim, TFCond_UberBulletResist, TFCond_SmallBulletResist,
+							"medigun_crit_bullet_percent_bar_deplete"
+						);
+					}
+					if (damage_type & resistance_mapping[1]) {
+						VaccinatorHandleCrits(
+							victim, TFCond_UberBlastResist, TFCond_SmallBlastResist,
+							"medigun_crit_blast_percent_bar_deplete"
+						);
+					}
+					if (damage_type & resistance_mapping[2]) {
+						VaccinatorHandleCrits(
+							victim, TFCond_UberFireResist, TFCond_SmallFireResist,
+							"medigun_crit_fire_percent_bar_deplete"
+						);
+					}
 				}
 			}
 
@@ -4821,42 +4817,36 @@ Action SDKHookCB_OnTakeDamageAlive(
 		{
 			if (
 				victim == attacker &&
-				damage > 0 &&
+				damage > 0.0 &&
 				damage_type & DMG_BLAST != 0
 			) {
 				if (
-					// Kamikaze taunt tanking for all Rocket Jumper variants
-					(ItemIsEnabled(Wep_RocketJumper) &&
-					player_weapons[victim][Wep_RocketJumper] &&
-					damage_custom == TF_CUSTOM_TAUNT_GRENADE) ||
-					// All self blast damage tanking for some Rocket Jumper and Sticky Jumper variants
-					(GetItemVariant(Wep_RocketJumper) >= 1 &&
-					player_weapons[victim][Wep_RocketJumper]) ||
-					(GetItemVariant(Wep_StickyJumper) >= 2 &&
-					player_weapons[victim][Wep_StickyJumper])
+					ItemIsEnabled(Wep_RocketJumper) && player_weapons[victim][Wep_RocketJumper] ||
+					ItemIsEnabled(Wep_StickyJumper) && player_weapons[victim][Wep_StickyJumper]
 				) {
-					players[victim].old_health = GetClientHealth(victim);
-					SetEntityHealth(victim, 500);
+					int no_self_blast_dmg = TF2Attrib_HookValueInt(0, "no_self_blast_dmg", victim);
+					if (
+						no_self_blast_dmg == 1 && damage_custom == TF_CUSTOM_PRACTICE_STICKY ||
+						no_self_blast_dmg == 2
+					) {
+						// prevent self blast damage for jumpers (modifying health also restores hurt sounds/effects)
+						players[victim].old_health = GetClientHealth(victim);
+						SetEntityHealth(victim, players[victim].old_health + 2 * RoundFloat(damage));
+					}
 				}
 
 				if (damage_custom == TF_CUSTOM_TAUNT_GRENADE) {
-					if (
+					if (GetItemVariant(Wep_Pickaxe) >= 1) {
 						// Grenade Kamikaze taunt self-damage reduction from modern 320 self-damage to historical 256 self-damage
 						// The Soldier does not always survive this due to explosive damage jankiness
 						// Historically, this was also the case, this old bug in particular did not work 100% of the time.
 						// This is because this bug relies on the old taunt-switch bug (get healed by a Medic, taunt with pickaxe, then quickswitch to get healed)
-						GetItemVariant(Wep_Pickaxe) >= 1 &&
-						player_weapons[victim][Wep_Pickaxe]
-					) {
 						damage *= 0.80;
 						returnValue = Plugin_Changed;
 					}
-					if (
-						// Kamikaze taunt tanking when release Gunboats are equipped
-						ItemIsEnabled(Wep_Gunboats) &&
-						player_weapons[victim][Wep_Gunboats]
-					) {
-						damage *= TF2Attrib_HookValueFloat(1.0, "rocket_jump_dmg_reduction", victim);
+					if (ItemIsEnabled(Wep_Gunboats)) {
+						// Kamikaze taunt tanking when release Gunboats are enabled
+						damage = TF2Attrib_HookValueFloat(damage, "rocket_jump_dmg_reduction", victim);
 						returnValue = Plugin_Changed;
 					}
 				}
@@ -4944,20 +4934,12 @@ void SDKHookCB_OnTakeDamagePost(
 		if (
 			victim == attacker &&
 			damage > 0.0 &&
-			damage_type & DMG_BLAST != 0
+			damage_type & DMG_BLAST != 0 &&
+			players[victim].old_health > 0
 		) {
-			if (
-				(ItemIsEnabled(Wep_RocketJumper) &&
-				player_weapons[victim][Wep_RocketJumper] &&
-				damage_custom == TF_CUSTOM_TAUNT_GRENADE) ||
-				(GetItemVariant(Wep_RocketJumper) >= 1 &&
-				player_weapons[victim][Wep_RocketJumper]) ||
-				(GetItemVariant(Wep_StickyJumper) >= 2 &&
-				player_weapons[victim][Wep_StickyJumper])
-			) {
-				// Restore health after tanking self blast damage
-				SetEntityHealth(victim, players[victim].old_health);
-			}
+			// Restore health after tanking self blast damage
+			SetEntityHealth(victim, players[victim].old_health);
+			players[victim].old_health = -1;
 		}
 
 		if (weapon > MaxClients) {
@@ -4993,7 +4975,6 @@ void SDKHookCB_OnTakeDamagePost(
 					GetItemVariant(Wep_Pomson) != 2 &&
 					StrEqual(class, "tf_weapon_drg_pomson") &&
 					PlayerIsInvulnerable(victim) == false &&
-					players[victim].using_vaccinator_uber == false &&
 					(
 						players[attacker].drain_victim != victim ||
 						GetGameTime() - players[attacker].drain_time > 0.3
@@ -5002,7 +4983,7 @@ void SDKHookCB_OnTakeDamagePost(
 					GetEntPropVector(attacker, Prop_Send, "m_vecOrigin", pos1);
 					GetEntPropVector(victim, Prop_Send, "m_vecOrigin", pos2);
 
-					damage1 = ValveRemapVal(GetVectorDistance(pos1, pos2, true), Pow(512.0, 2.0), Pow(1536.0, 2.0), 1.0, 0.0);
+					damage1 = ValveRemapVal(GetVectorDistance(pos1, pos2, true), SQUARED(512.0), SQUARED(1536.0), 1.0, 0.0);
 
 					if (TF2_GetPlayerClass(victim) == TFClass_Medic) {
 						weapon1 = GetPlayerWeaponSlot(victim, TFWeaponSlot_Secondary);
@@ -5098,10 +5079,34 @@ void SDKHookCB_WeaponSwitchPost(int client, int weapon) {
 		else if (
 			GetItemVariant(Wep_Vaccinator) == 1 &&
 			StrEqual(class, "tf_weapon_medigun") &&
-			players[client].using_vaccinator_uber
+			TF2Attrib_HookValueInt(MEDIGUN_STANDARD, "set_weapon_mode", weapon) == MEDIGUN_RESIST &&
+			GetEntProp(weapon, Prop_Send, "m_bChargeRelease")
 		) {
-			// Give the Medic back the vaccinator bubble
-			TF2_AddCondition(client, view_as<TFCond>(GetResistType(weapon) + TF_COND_RESIST_OFFSET), 2.0, client);
+			// redeploying mid-release: the chunk tail can't run again until this chunk drains, so restore
+			// the resist for the time this chunk has left, otherwise the medic sits unprotected until the
+			// next chunk deploys (and the patient only gets the 9s fallback from heal ticks)
+			float remaining = (
+				GetEntPropFloat(weapon, Prop_Send, "m_flChargeLevel") -
+				GetEntDataFloat(weapon, CWeaponMedigun_m_flEndResistCharge)
+			) * UberchargeReleaseRate(client);
+
+			if (remaining > 0.0) {
+				TFCond resistance = TFCond_UberBulletResist + view_as<TFCond>(GetEntProp(weapon, Prop_Send, "m_nChargeResistType"));
+
+				if (!TF2_IsPlayerInCondition(client, resistance)) {
+					TF2_AddCondition(client, resistance, remaining, client);
+				}
+
+				int patient = entities[weapon].patient;
+				if (
+					patient > 0 &&
+					patient != client &&
+					IsClientInGame(patient) &&
+					!TF2_IsPlayerInCondition(patient, resistance)
+				) {
+					TF2_AddCondition(patient, resistance, remaining, client);
+				}
+			}
 		}
 	}
 }
@@ -5707,14 +5712,9 @@ bool TraceEnumerator_ShortCircuit(int entity, any data) {
 		return false; // Not enough ammo, stop here
 	}
 
-	// offset = WorldSpaceCenter() for damage position and particle effect
-	float offset[3], mins[3], maxs[3], center_offset[3];
-	GetEntPropVector(entity, Prop_Send, "m_vecOrigin", offset);
-	GetEntPropVector(entity, Prop_Send, "m_vecMins", mins);
-	GetEntPropVector(entity, Prop_Send, "m_vecMaxs", maxs);
-	AddVectors(mins, maxs, center_offset);
-	ScaleVector(center_offset, 0.5);
-	AddVectors(offset, center_offset, offset);
+	// for damage position and particle effect
+	float offset[3];
+	WorldSpaceCenter(entity, offset);
 
 	bool hit = false;
 	if (is_player) {
@@ -5807,20 +5807,6 @@ bool TraceFilter_ShortCircuitLOS(int entity, int contentsmask, any data) {
 	return true;
 }
 
-int GetChargeType(int entity)
-{
-	int iTmp = MEDIGUN_CHARGE_INVULN;
-	if (GetEntProp(entity, Prop_Send, "m_iItemDefinitionIndex") == 998)
-		iTmp += GetEntProp(entity, Prop_Send, "m_nChargeResistType");
-	return iTmp;
-}
-
-int GetResistType(int entity)
-{
-	// the original code is weird and this does what i want but it's here for the sake of it.
-	return GetChargeType(entity);
-}
-
 bool CanDetonateStickiesNow(int client) {
 	if (client < 1 || client > MaxClients)
 		return false;
@@ -5866,6 +5852,92 @@ bool CanDetonateStickiesNow(int client) {
 		return false;
 
 	return true;
+}
+
+void VaccinatorHealOnMatchedDamage(int victim, TFCond deployed, TFCond passive, float damage) {
+	int provider;
+	if (TF2_IsPlayerInCondition(victim, deployed)) {
+		provider = TF2Util_GetPlayerConditionProvider(victim, deployed);
+	} else if (TF2_IsPlayerInCondition(victim, passive)) {
+		provider = TF2Util_GetPlayerConditionProvider(victim, passive);
+	} else {
+		return;
+	}
+
+	if (
+		provider >= 1 && provider <= MaxClients &&
+		provider != victim
+	) {
+		float heal_fraction = GetItemVariant(Wep_Vaccinator) == 0 ? 0.10 : 0.25;
+		int heal = RoundToFloor(damage * heal_fraction);
+		TF2Util_TakeHealth(provider, float(heal));
+
+		Event event = CreateEvent("player_healonhit", true);
+		if (event != null) {
+			event.SetInt("amount", heal);
+			event.SetInt("entindex", provider);
+			event.Fire();
+		}
+	}
+}
+
+void VaccinatorHandleCrits(int victim, TFCond deployed, TFCond passive, const char[] drain_attrib) {
+	bool deployed_active = TF2_IsPlayerInCondition(victim, deployed);
+	if (
+		deployed_active ||
+		TF2_IsPlayerInCondition(victim, passive)
+	) {
+		TFCond resist = deployed_active ? deployed : passive;
+		int provider = TF2Util_GetPlayerConditionProvider(victim, resist);
+
+		if (provider >= 1 && provider <= MaxClients) {
+			int medigun = GetPlayerWeaponSlot(provider, TFWeaponSlot_Secondary);
+			if (
+				medigun > 0 &&
+				HasEntProp(medigun, Prop_Send, "m_flChargeLevel") &&
+				TF2Attrib_HookValueInt(MEDIGUN_STANDARD, "set_weapon_mode", medigun) == MEDIGUN_RESIST
+			) {
+				if (deployed_active) {
+					// crits drain charge by the resist-specific value (medigun_crit_*_percent_bar_deplete)
+					float drain = TF2Attrib_HookValueFloat(0.0, drain_attrib, provider);
+					float charge = GetEntPropFloat(medigun, Prop_Send, "m_flChargeLevel");
+					SetEntPropFloat(medigun, Prop_Send, "m_flChargeLevel", floatMax(charge - drain, 0.0));
+				}
+				else if (GetEntPropFloat(medigun, Prop_Send, "m_flChargeLevel") > 0.0) {
+					// 100% crit resistance on passive resist
+					TF2Attrib_AddCustomPlayerAttribute(victim, "dmg taken from crit increased", 0.0, 0.001);
+				}
+			}
+		}
+	}
+}
+
+float UberchargeReleaseRate(int owner) {
+	float rate = cvar_ref_weapon_medigun_chargerelease_rate.FloatValue;
+	if (owner >= 1 && owner <= MaxClients) {
+		rate = TF2Attrib_HookValueFloat(rate, "add_uber_time", owner);
+	}
+	return rate;
+}
+
+void EndVaccinatorBubble(int medigun, int medic) {
+	// no early out on patient == -1: a bubble deployed and ended in the same frame (deploy then
+	// death) is never seen by the per-frame pass, so the sweep must not depend on that tracking
+	entities[medigun].patient = -1;
+
+	// vanilla hands out the uber resist for chargerelease_rate + 1 seconds on every heal tick and
+	// never removes it (the resist TestAndExpireChargeEffect calls are commented out), so the
+	// reverted bubble has to drop it itself. only remove conds this medic provided.
+	TFCond resistance = TFCond_UberBulletResist + view_as<TFCond>(GetEntProp(medigun, Prop_Send, "m_nChargeResistType"));
+	for (int i = 1; i <= MaxClients; i++) {
+		if (
+			IsClientInGame(i) &&
+			TF2_IsPlayerInCondition(i, resistance) &&
+			TF2Util_GetPlayerConditionProvider(i, resistance) == medic
+		) {
+			TF2_RemoveCondition(i, resistance);
+		}
+	}
 }
 
 void SetShovelDamageBoost(int entity) {
@@ -6037,22 +6109,6 @@ MRESReturn DHookCallback_CTFWeaponBase_SecondaryAttack_Pre(int entity) {
 		) {
 			// shortstop shove removal
 			return MRES_Supercede;
-		}
-		else if (
-			GetItemVariant(Wep_Vaccinator) == 1 &&
-			StrEqual(class, "tf_weapon_medigun") &&
-			index == 998
-		) {
-			if (players[owner].using_vaccinator_uber)
-				return MRES_Supercede;
-			else if (
-				GetEntPropFloat(entity, Prop_Send, "m_flChargeLevel") >= 0.25 &&
-				TF2Util_CanWeaponAttack(entity)
-			) {
-				players[owner].using_vaccinator_uber = true;
-				players[owner].vaccinator_charge = float(RoundToFloor(GetEntPropFloat(entity, Prop_Send, "m_flChargeLevel") * 4.0)) * 0.25;
-				players[owner].vaccinator_charge_end = players[owner].vaccinator_charge - 0.25;
-			}
 		}
 	}
 	return MRES_Ignored;
@@ -6755,20 +6811,6 @@ MRESReturn DHookCallback_CTFPlayerShared_AddToSpyCloakMeter_Pre(Address pThis, D
 	return MRES_Ignored;
 }
 
-MRESReturn DHookCallback_CBaseCombatWeapon_ItemPostFrame_Pre(int entity) {
-	int owner = GetEntityOwner(entity);
-	if (
-		GetItemVariant(Wep_Vaccinator) == 1 &&
-		GetEntProp(entity, Prop_Send, "m_iItemDefinitionIndex") == 998 &&
-		owner >= 1 && owner <= MaxClients &&
-		players[owner].using_vaccinator_uber
-	) {
-		// Prevent resistance cycling while Ubering with the Vaccinator.
-		SetEntData(entity, CWeaponMedigun_m_bReloadDown, true, 1);
-	}
-	return MRES_Ignored;
-}
-
 MRESReturn DHookCallback_CBaseCombatWeapon_ItemPostFrame_Post(int entity) {
 	// Scope jump revert: remove "no_jump" attribute after firing
 	// For the moment, this is only hooked for sniper rifles, so no extra checking is necessary
@@ -6838,7 +6880,7 @@ MRESReturn DHookCallback_CWeaponMedigun_FindAndHealTargets_Pre(int entity) {
 	// No Uber rate penalties from overheal/other healers. Sourced from SDK code
 	if (
 		GetItemVariant(Wep_Vaccinator) == 1 &&
-		GetEntProp(entity, Prop_Send, "m_iItemDefinitionIndex") == 998
+		TF2Attrib_HookValueInt(MEDIGUN_STANDARD, "set_weapon_mode", entity) == MEDIGUN_RESIST
 	) {
 		if (team_round_timer_entity == -1) {
 			team_round_timer_entity = FindEntityByClassname(-1, "team_round_timer");
@@ -6895,32 +6937,13 @@ MRESReturn DHookCallback_CWeaponMedigun_FindAndHealTargets_Pre(int entity) {
 
 MRESReturn DHookCallback_CTFLunchBox_ApplyBiteEffects_Pre(int entity, DHookParam parameters) {
 	int client = parameters.Get(1);
-	if (
-		client >= 1 &&
-		client <= MaxClients
-	) {
-		players[client].old_health = GetClientHealth(client);
-	}
-	return MRES_Ignored;
-}
-
-MRESReturn DHookCallback_CTFLunchBox_ApplyBiteEffects_Post(int entity, DHookParam parameters) {
 	int lunchbox_type = TF2Attrib_HookValueInt(0, "set_weapon_mode", entity);
-	int client = parameters.Get(1);
 	if (
-		GetItemVariant(Wep_Dalokohs) == 0 &&
-		(lunchbox_type == LUNCHBOX_CHOCOLATE_BAR || lunchbox_type == LUNCHBOX_FISHCAKE) &&
-		client >= 1 &&
-		client <= MaxClients
+		ItemIsEnabled(Wep_Dalokohs) &&
+		client >= 1 && client <= MaxClients &&
+		(lunchbox_type == LUNCHBOX_CHOCOLATE_BAR || lunchbox_type == LUNCHBOX_FISHCAKE)
 	) {
-		int health_cur = GetClientHealth(client);
-		int health_gained = health_cur - players[client].old_health;
-		if (health_gained < 25) {
-			int heal_amt = intMin(25 - health_gained, 400 - health_cur);
-			if (heal_amt > 0) {
-				TF2Util_TakeHealth(client, float(heal_amt), TAKEHEALTH_IGNORE_MAXHEALTH);
-			}
-		}
+		players[client].dalokohs_frame = GetGameTickCount();
 	}
 	return MRES_Ignored;
 }
@@ -7020,7 +7043,7 @@ MRESReturn DHookCallback_CTFPlayerShared_StunPlayer_Pre(Address pThis, DHookPara
 					// old slow falloff
 					GetEntPropVector(attacker, Prop_Send, "m_vecOrigin", pos1);
 					GetEntPropVector(victim, Prop_Send, "m_vecOrigin", pos2);
-					stun_amt = ValveRemapVal(GetVectorDistance(pos1, pos2, true), 0.0, Pow(1500.0, 2.0), 0.60, 0.40);
+					stun_amt = ValveRemapVal(GetVectorDistance(pos1, pos2, true), 0.0, SQUARED(1500.0), 0.60, 0.40);
 				}
 				case 2: {
 					// full slow amount regardless of range
@@ -7231,22 +7254,13 @@ MRESReturn DHookCallback_CTFPlayer_ApplyPushFromDamage_Pre(int client, DHookPara
 		// Hijack tf_damageforcescale_other for the old cannon knockback
 		cvar_ref_tf_damageforcescale_other.FloatValue = TF_CANNONBALL_FORCE_SCALE;
 
-		float size[3], mins[3];
-		GetEntPropVector(client, Prop_Send, "m_vecMaxs", size);
-		GetEntPropVector(client, Prop_Send, "m_vecMins", mins);
-		SubtractVectors(size, mins, size);
-
-		float damage = LoadFromAddress(info + CTakeDamageInfo_m_flDamage, NumberType_Int32);
-
-		// DamageForce function, inlined
-		float force = damage * ((48.0 * 48.0 * 82.0) / (size[0] * size[1] * size[2])) * cvar_ref_tf_damageforcescale_other.FloatValue;
-		if (force > 1000.0) {
-			force = 1000.0;
-		}
-
 		// Adjust vertical axis for correct upward force
-		float force_z = TF_CANNONBALL_FORCE_UPWARD;
+		float size[3];
+		WorldAlignSize(client, size);
+		float damage = LoadFromAddress(info + CTakeDamageInfo_m_flDamage, NumberType_Int32);
+		float force = DamageForce(size, damage, cvar_ref_tf_damageforcescale_other.FloatValue);
 
+		float force_z = TF_CANNONBALL_FORCE_UPWARD;
 		if (TF2_GetPlayerClass(client) == TFClass_Heavy) {
 			// Double knockback to compensate for it being halved
 			force_z *= 2.0;
@@ -7374,8 +7388,78 @@ MRESReturn DHookCallback_CTFProjectile_EnergyRing_ShouldPenetrate_Pre(int entity
 	return MRES_Ignored;
 }
 
+MRESReturn DHookCallback_CWeaponMedigun_SecondaryAttack_Pre(int entity) {
+	cvar_ref_weapon_vaccinator_resist_duration.RestoreDefault();
+
+	// pre-GM: the bubble lasts as long as one chunk takes to drain, not chargerelease_rate.
+	// vanilla reads this convar inside SecondaryAttack, so retime it for the deploy about to
+	// run (the periodic convar pass restores it).
+	// m_bChargeRelease == 0: only retime when a chunk can actually start, so a denied press
+	// can't retime the bubble already out.
+	if (
+		GetItemVariant(Wep_Vaccinator) == 1 &&
+		GetEntProp(entity, Prop_Send, "m_bChargeRelease", 1) == 0 &&
+		TF2Attrib_HookValueInt(MEDIGUN_STANDARD, "set_weapon_mode", entity) == MEDIGUN_RESIST
+	) {
+		int num_chunks = cvar_ref_weapon_medigun_resist_num_chunks.IntValue;
+		if (num_chunks <= 0)
+			num_chunks = 4;
+
+		float duration = cvar_ref_weapon_medigun_chargerelease_rate.FloatValue / float(num_chunks);
+		cvar_ref_weapon_vaccinator_resist_duration.FloatValue = duration;
+	}
+	return MRES_Ignored;
+}
+
+MRESReturn DHookCallback_CWeaponMedigun_SecondaryAttack_Post(int entity) {
+	// finish the deploy Pre retimed: vanilla grants the resist, subtracts a whole chunk and
+	// leaves m_bChargeRelease false. re-enable the release so the game drains that chunk over
+	// its duration.
+	if (
+		GetItemVariant(Wep_Vaccinator) == 1 &&
+		TF2Attrib_HookValueInt(MEDIGUN_STANDARD, "set_weapon_mode", entity) == MEDIGUN_RESIST
+	) {
+		// vanilla sets this on the press and only clears it when attack2 is released; left set,
+		// the drain takes its "burn straight into the next bar" branch and keeps draining without
+		// granting a new resist. clear it so the chunk ends at the boundary Post just set.
+		SetEntData(entity, CWeaponMedigun_m_bAttack2Down, false, 1);
+
+		// vanilla stamps this on a real deploy only, so equality means this call deployed.
+		if (GetEntDataFloat(entity, CWeaponMedigun_m_flReleaseStartedAt) == GetGameTime()) {
+			int num_chunks = cvar_ref_weapon_medigun_resist_num_chunks.IntValue;
+			if (num_chunks <= 0)
+				num_chunks = 4;
+
+			// undo the chunk vanilla subtracted and round to a chunk boundary, so the release
+			// spans exactly one whole chunk.
+			float chunk = 1.0 / float(num_chunks);
+			float charge = GetEntPropFloat(entity, Prop_Send, "m_flChargeLevel") + chunk;
+			charge = float(RoundToFloor(charge / chunk)) * chunk;
+			SetEntPropFloat(entity, Prop_Send, "m_flChargeLevel", charge);
+
+			// the release ends when the bar reaches this boundary.
+			SetEntDataFloat(entity, CWeaponMedigun_m_flEndResistCharge, charge - chunk);
+			SetEntProp(entity, Prop_Send, "m_bChargeRelease", true, 1);
+		}
+	}
+	return MRES_Ignored;
+}
+
 MRESReturn DHookCallback_CWeaponMedigun_WeaponReset_Pre(int entity) {
+	// WeaponReset runs on spawn/resupply, loadout changes and round restarts, and wipes the
+	// charge-release state before clamping the bar to the level the game decided to preserve.
+	// end the bubble first: vanilla never removes the resist it granted, so the patient would
+	// otherwise keep it while the medic's release state is cleared underneath.
+	int owner = GetEntityOwner(entity);
+	if (
+		GetItemVariant(Wep_Vaccinator) == 1 &&
+		entities[entity].patient != -1 &&
+		owner >= 1 && owner <= MaxClients
+	) {
+		EndVaccinatorBubble(entity, owner);
+	}
 	entities[entity].prev_charge = 0.0;
+	// Vita-Saw: cache the pre-clamp charge, Post restores it after vanilla has thrown it away.
 	if (
 		ItemIsEnabled(Wep_VitaSaw) &&
 		GameRules_GetRoundState() == RoundState_RoundRunning
@@ -7490,8 +7574,21 @@ MRESReturn DHookCallback_CTFPlayer_Event_KilledOther_Post(int client, DHookParam
 }
 
 MRESReturn DHookCallback_CTFPlayer_TakeHealth_Pre(int client, DHookReturn returnValue, DHookParam parameters) {
+	float heal;
 	int flags;
 	if (IsClientInGame(client)) {
+		if (
+			ItemIsEnabled(Wep_Dalokohs) &&
+			players[client].dalokohs_frame == GetGameTickCount()
+		) {
+			players[client].dalokohs_frame = 0;
+
+			heal = floatMin(25.0, 400.0 - float(GetClientHealth(client)));
+			heal = floatMax(heal, 0.0);
+			parameters.Set(1, heal);
+			parameters.Set(2, parameters.Get(2) | TAKEHEALTH_IGNORE_MAXHEALTH);
+			return MRES_ChangedHandled;
+		}
 		if (
 			ItemIsEnabled(Wep_Zatoichi) &&
 			players[client].zatoichi_frame == GetGameTickCount()
@@ -7566,6 +7663,125 @@ MRESReturn DHookCallback_CTFPipebombLauncher_CanAttack_Pre(int entity, DHookRetu
 	return MRES_Ignored;
 }
 
+MRESReturn DHookCallback_CTFScatterGun_ApplyPostHitEffects_Pre(int entity, DHookParam parameters) {
+	if (
+		ItemIsEnabled(Wep_FaN) &&
+		TF2Attrib_HookValueInt(0, "set_scattergun_has_knockback", entity) == -1
+	) {
+		int victim = parameters.IsNull(2) ? -1 : parameters.Get(2);
+		int attacker = GetEntityOwner(entity);
+		if (
+			victim >= 1 && victim <= MaxClients &&
+			attacker >= 1 && attacker <= MaxClients &&
+			!PlayerIsImmuneToPushback(victim)
+		) {
+			float pos1[3], pos2[3], dir[3];
+			WorldSpaceCenter(attacker, pos1);
+			WorldSpaceCenter(victim, pos2);
+			SubtractVectors(pos2, pos1, dir);
+			float distance_sq = GetVectorDistance(pos1, pos2, true);
+			NormalizeVector(dir, dir);
+
+			float size[3];
+			WorldAlignSize(victim, size);
+			float impulse[3], damage, force, stun_dur;
+
+			if (GetItemVariant(Wep_FaN) == 0) {
+				// pre-2010
+				if (
+					GetEntProp(victim, Prop_Send, "m_iWeaponKnockbackID") > -1 ||
+					distance_sq > SQUARED(400.0)
+				) {
+					return MRES_Ignored;
+				}
+
+				Address info = parameters.Get(1);
+				damage = LoadFromAddress(info + CTakeDamageInfo_m_flDamage, NumberType_Int32);
+				force = DamageForce(size, damage, TF2Attrib_HookValueFloat(4.0, "scattergun_knockback_mult", entity));
+
+				impulse[0] = dir[0] * force;
+				impulse[1] = dir[1] * force;
+				impulse[2] = dir[2] * force + JUMP_SPEED + 20.0;
+
+				stun_dur = 0.3;
+			}
+			else {
+				// pre-classless
+				if (distance_sq > SQUARED(500.0)) {
+					return MRES_Ignored;
+				}
+
+				force = DamageForce(size, 60.0, TF2Attrib_HookValueFloat(6.0, "scattergun_knockback_mult", entity));
+				impulse[0] = dir[0] * force;
+				impulse[1] = dir[1] * force;
+				impulse[2] = dir[2] * force + JUMP_SPEED;
+
+				if (distance_sq > SQUARED(200.0) && distance_sq < SQUARED(500.0)) {
+					ScaleVector(impulse, ValveRemapVal(SquareRoot(distance_sq), 200.0, 500.0, 1.0, 0.5));
+				}
+
+				stun_dur = 0.4;
+				SetEntPropEnt(victim, Prop_Data, "m_hGroundEntity", -1);
+			}
+
+			SetEntPropVector(victim, Prop_Data, "m_vecAbsVelocity", NULL_VECTOR);
+			ApplyGenericPushbackImpulse(victim, impulse, attacker);
+			TF2_StunPlayer(victim, stun_dur, 1.0, TF_STUNFLAG_SLOWDOWN | TF_STUNFLAG_LIMITMOVEMENT, attacker);
+			SetEntProp(victim, Prop_Send, "m_iWeaponKnockbackID", GetClientUserId(attacker));
+		}
+	}
+	return MRES_Ignored;
+}
+
+MRESReturn DHookCallback_CTFScatterGun_FireBullet_Pre(int entity, DHookParam parameters) {
+	if (
+		ItemIsEnabled(Wep_FaN) &&
+		TF2Attrib_HookValueInt(0, "set_scattergun_has_knockback", entity) == -1
+	) {
+		int owner = GetEntityOwner(entity);
+		if (
+			owner >= 1 && owner <= MaxClients &&
+			GameRules_GetProp("m_iRoundState") != GR_STATE_PREROUND &&
+			!(GetEntityFlags(owner) & FL_ONGROUND) &&
+			!players[owner].fan_jump_used
+		) {
+			players[owner].fan_jump_used = true;
+
+			float angles[3], fwd[3], right[3], up[3];
+			GetClientAbsAngles(owner, angles);
+			GetAngleVectors(angles, fwd, right, up);
+
+			float velocity[3];
+			GetEntPropVector(owner, Prop_Data, "m_vecAbsVelocity", velocity);
+			float right_velocity = GetVectorDotProduct(velocity, right);
+			float up_velocity = GetVectorDotProduct(velocity, up);
+
+			float new_velocity[3];
+			new_velocity[0] = fwd[0] * -300.0 + right[0] * right_velocity + up[0] * up_velocity;
+			new_velocity[1] = fwd[1] * -300.0 + right[1] * right_velocity + up[1] * up_velocity;
+
+			float stun_dur;
+			if (GetItemVariant(Wep_FaN) == 0) {
+				// pre-2010
+				new_velocity[2] = fwd[2] * -300.0 + right[2] * right_velocity + up[2] * up_velocity;
+				stun_dur = 0.3;
+			}
+			else {
+				// pre-classless
+				new_velocity[2] = JUMP_SPEED;
+				stun_dur = 0.4;
+			}
+
+			SetEntPropVector(owner, Prop_Data, "m_vecAbsVelocity", new_velocity);
+			float impulse[3] = {0.0, 0.0, 50.0};
+			SDKCall(sdkcall_CTFPlayer_ApplyAbsVelocityImpulse, owner, impulse);
+			TF2_StunPlayer(owner, stun_dur, 1.0, TF_STUNFLAG_SLOWDOWN | TF_STUNFLAG_LIMITMOVEMENT, owner);
+			SetEntityFlags(owner, GetEntityFlags(owner) & ~FL_ONGROUND);
+		}
+	}
+	return MRES_Ignored;
+}
+
 // stocks
 
 stock bool PlayerIsUbered(int client) {
@@ -7583,6 +7799,24 @@ stock bool PlayerIsInvulnerable(int client) {
 		TF2_IsPlayerInCondition(client, TFCond_Bonked) ||
 		TF2_IsPlayerInCondition(client, TFCond_PasstimeInterception)
 	);
+}
+
+stock bool PlayerIsImmuneToPushback(int client) {
+	if (
+		TF2_IsPlayerInCondition(client, TFCond_MegaHeal) ||
+		TF2_IsPlayerInCondition(client, TFCond_RuneKnockout) ||
+		TF2_IsPlayerInCondition(client, TFCond_ImmuneToPushback)
+	) {
+		return true;
+	}
+	if (
+		TF2_GetPlayerClass(client) == TFClass_Heavy &&
+		TF2_IsPlayerInCondition(client, TFCond_Slowed) &&
+		TF2Attrib_HookValueInt(0, "spunup_push_force_immunity", client) > 0
+	) {
+		return true;
+	}
+	return false;
 }
 
 TFCond critboosts[] =
@@ -7794,4 +8028,71 @@ stock float ValveRemapVal(float val, float a, float b, float c, float d) {
 	if (tmp > 1.0) tmp = 1.0;
 
 	return (c + ((d - c) * tmp));
+}
+
+stock void WorldSpaceCenter(const int entity, float center[3]) {
+	float origin[3], mins[3], maxs[3], center_offset[3];
+	GetEntPropVector(entity, Prop_Send, "m_vecOrigin", origin);
+	GetEntPropVector(entity, Prop_Send, "m_vecMins", mins);
+	GetEntPropVector(entity, Prop_Send, "m_vecMaxs", maxs);
+	AddVectors(mins, maxs, center_offset);
+	ScaleVector(center_offset, 0.5);
+	AddVectors(origin, center_offset, center);
+}
+
+stock void WorldAlignSize(const int entity, float size[3]) {
+	float mins[3], maxs[3];
+	GetEntPropVector(entity, Prop_Send, "m_vecMaxs", maxs);
+	GetEntPropVector(entity, Prop_Send, "m_vecMins", mins);
+	SubtractVectors(maxs, mins, size);
+}
+
+stock float DamageForce(const float size[3], float damage, float scale) { 
+	float force = damage * ((48.0 * 48.0 * 82.0) / (size[0] * size[1] * size[2])) * scale;
+	if (force > 1000.0) {
+		force = 1000.0;
+	}
+	return force;
+}
+
+// This is a mirror of CTFPlayer::ApplyGenericPushbackImpulse
+// Applies an airblast-like impulse to the player
+stock void ApplyGenericPushbackImpulse(int client, const float impulse[3], int attacker) {
+	if (!IsClientInGame(client) || PlayerIsImmuneToPushback(client))
+		return;
+	
+	if (
+		attacker >= 1 && attacker <= MaxClients &&
+		GameRules_GetProp("m_bTruceActive", 1)
+	) {
+		float center[3];
+		WorldSpaceCenter(attacker, center);
+		if (
+			!TF2Util_IsPointInRespawnRoom(center, attacker, true) &&
+			(
+				TF2_GetClientTeam(attacker) == TFTeam_Red ||
+				TF2_GetClientTeam(attacker) == TFTeam_Blue
+			)
+		) {
+			return;
+		}
+	}
+
+	float force[3];
+	force[0] = impulse[0];
+	force[1] = impulse[1];
+	force[2] = impulse[2];
+
+	ScaleVector(force, TF2Attrib_HookValueFloat(1.0, "airblast_vulnerability_multiplier", client));
+
+	if ((GetEntityFlags(client) & FL_ONGROUND) && force[2] < JUMP_SPEED) {
+		force[2] = JUMP_SPEED;
+	}
+
+	force[2] = TF2Attrib_HookValueFloat(force[2], "airblast_vertical_vulnerability_multiplier", client);
+
+	SetEntityFlags(client, GetEntityFlags(client) & ~FL_ONGROUND);
+	TF2_AddCondition(client, TFCond_KnockedIntoAir);
+
+	SDKCall(sdkcall_CTFPlayer_ApplyAbsVelocityImpulse, client, force);
 }

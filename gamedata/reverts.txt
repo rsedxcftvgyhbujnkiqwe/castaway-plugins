@@ -314,6 +314,16 @@
 				"windows"	"428"
 				"linux"		"435"
 			}
+			"CTFWeaponBase::ApplyPostHitEffects"
+			{
+				"windows"	"420"
+				"linux"		"427"
+			}
+			"CTFWeaponBase::FireBullet"
+			{
+				"windows"	"476"
+				"linux"		"483"
+			}
 
 			// ╔══════════════════════════════════════════════╗
 			// ║       Private/Protected Member Offsets       ║
@@ -704,6 +714,38 @@
 					"weaponInfo"
 					{
 						"type"	"int"
+					}
+				}
+			}
+			"CTFWeaponBase::ApplyPostHitEffects"
+			{
+				"offset"	"CTFWeaponBase::ApplyPostHitEffects"
+				"hooktype"	"entity"
+				"this"		"entity"
+				"return"	"void"
+				"arguments"
+				{
+					"inputInfo"
+					{
+						"type"	"int"
+					}
+					"pPlayer"
+					{
+						"type"	"cbaseentity"
+					}
+				}
+			}
+			"CTFWeaponBase::FireBullet"
+			{
+				"offset"	"CTFWeaponBase::FireBullet"
+				"hooktype"	"entity"
+				"this"		"entity"
+				"return"	"void"
+				"arguments"
+				{
+					"pPlayer"
+					{
+						"type"	"cbaseentity"
 					}
 				}
 			}
