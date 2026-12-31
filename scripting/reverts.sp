@@ -1350,6 +1350,13 @@ bool ValidateOffset(const char[] name, any offset) {
 	return false;
 }
 
+/**
+ * Derive a member offset from an EntProp via gamedata
+ * @param cls		ServerClass name
+ * @param prop		EntProp name
+ * @param conf		Valid gamedata handle
+ * @param member	Member name, used for gamedata entry
+*/
 int DeriveOffsetFromEntProp(const char[] cls, const char[] prop, const GameData conf, const char[] member) {
 	char entry[128];
 	int offset = FindSendPropInfo(cls, prop);

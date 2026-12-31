@@ -325,26 +325,9 @@
 				"linux"		"483"
 			}
 
-			// ╔══════════════════════════════════════════════╗
-			// ║       Private/Protected Member Offsets       ║
-			// ╚══════════════════════════════════════════════╝
-			// Add offsets below for when you need OS specific offsets for a m_ member on a entity
-			// This is used for Set/GetEntData and stuff like Set/GetEntDataFloat that we cannot
-			// find in datamaps and netprop files.
-			// If it's a m_h* member that you intend to add offset for.
-			// Then use the "*2" version of the methods, for example: GetEntDataEnt2 when using the offset.
-			//
-			// See the Huntsman Staring Contest revert for a example of usage with a normal m_ member.
-			// ============================================
-			// m_flTauntNextStartTime
-			// Find it by searching for 2.0 in the decompile text for CTFPlayer::OnTauntSucceeded
-			// example of what the code can look like in the windows binary (will not be exact due to tf2 updates etc)
-			// *(float *)((int)this + 0x2144) = *(float *)((int)this + 0x2140) + 2.0;
-			// it's the this + 0x2144 and 0x2144 is the offset (translate it from HEX to Decimal).
-			// always verify with the machine code, as sometimes the decompile text is lying (click the displayed
-			// offset in Ghidra and then look at the Listing view. As of the October 30, 2025 patch it's
-			// f3 0f 11 86 44 21 00 00, notice how memory is displayed in little endian, but you can see the 44 21 turns into 21 44)
-
+			// Offsets for private/non-networked member variables of structs
+			// Primarily for dealing with helper structs in DHooks (e.g. CTakeDamageInfo)
+			// Also can be used for other non-netprop/datamap members which cannot be derived easily via EntProps
 			"CTakeDamageInfo.m_hWeapon"
 			{
 				"windows"	"44"
