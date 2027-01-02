@@ -441,9 +441,9 @@ int CTFPlayer_m_eEurekaTeleportTarget;
 int CWeaponMedigun_m_flReleaseStartedAt;
 int CWeaponMedigun_m_bAttack2Down;
 int CWeaponMedigun_m_flEndResistCharge;
+int CTFPlayer_m_flTauntNextStartTime;
 
 // Offsets loaded from gamedata
-int CTFPlayer_m_flTauntNextStartTime;
 Address CTakeDamageInfo_m_hWeapon;
 Address CTakeDamageInfo_m_flDamage;
 Address CTakeDamageInfo_m_bitsDamageType;
@@ -1039,17 +1039,30 @@ public void OnPluginStart() {
 
 		#define VALIDATE_OFFSET(%1) hook_fail |= ValidateOffset(#%1, %1)
 
-		CTFPlayer_m_flTauntNextStartTime = GameConfGetOffset(conf, "CTFPlayer.m_flTauntNextStartTime");
 		CTakeDamageInfo_m_hWeapon = view_as<Address>(GameConfGetOffset(conf, "CTakeDamageInfo.m_hWeapon"));
 		CTakeDamageInfo_m_flDamage = view_as<Address>(GameConfGetOffset(conf, "CTakeDamageInfo.m_flDamage"));
 		CTakeDamageInfo_m_bitsDamageType = view_as<Address>(GameConfGetOffset(conf, "CTakeDamageInfo.m_bitsDamageType"));
 		CTakeDamageInfo_m_iDamageCustom = view_as<Address>(GameConfGetOffset(conf, "CTakeDamageInfo.m_iDamageCustom"));
 
-		VALIDATE_OFFSET(CTFPlayer_m_flTauntNextStartTime);
 		VALIDATE_OFFSET(CTakeDamageInfo_m_hWeapon);
 		VALIDATE_OFFSET(CTakeDamageInfo_m_flDamage);
 		VALIDATE_OFFSET(CTakeDamageInfo_m_bitsDamageType);
 		VALIDATE_OFFSET(CTakeDamageInfo_m_iDamageCustom);
+
+		// EntData offsets
+		CBaseObject_m_flHealth = DeriveOffsetFromEntProp("CBaseObject", "m_bHasSapper", conf, "m_flHealth");
+		CObjectSentrygun_m_flShieldFadeTime = DeriveOffsetFromEntProp("CObjectSentrygun", "m_nShieldLevel", conf, "m_flShieldFadeTime");
+		CTFPlayerShared_m_flFeignDeathEnd = DeriveOffsetFromEntProp("CTFPlayer", "m_bFeignDeathReady", conf, "m_flFeignDeathEnd");
+		CTFLunchBox_m_hThrownPowerUp = DeriveOffsetFromEntProp("CTFLunchBox", "m_bBroken", conf, "m_hThrownPowerUp");
+		CTFWeaponBase_m_bCurrentAttackIsDuringDemoCharge = DeriveOffsetFromEntProp("CTFWeaponBase", "m_flReloadPriorNextFire", conf, "m_bCurrentAttackIsDuringDemoCharge");
+		CTFPlayerShared_m_fEnergyDrinkConsumeRate = DeriveOffsetFromEntProp("CTFPlayer", "m_flInvisChangeCompleteTime", conf, "m_fEnergyDrinkConsumeRate");
+		CTFStunBall_m_flCreationTime = DeriveOffsetFromEntProp("CTFStunBall", "m_iType", conf, "m_flCreationTime");
+		CTFPlayer_m_bIsTeleportingUsingEurekaEffect = DeriveOffsetFromEntProp("CTFPlayer", "m_flKartNextAvailableBoost", conf, "m_bIsTeleportingUsingEurekaEffect");
+		CTFPlayer_m_eEurekaTeleportTarget = DeriveOffsetFromEntProp("CTFPlayer", "m_flHandScale", conf, "m_eEurekaTeleportTarget");
+		CWeaponMedigun_m_flReleaseStartedAt = DeriveOffsetFromEntProp("CWeaponMedigun", "m_flChargeLevel", conf, "m_flReleaseStartedAt");
+		CWeaponMedigun_m_bAttack2Down = DeriveOffsetFromEntProp("CWeaponMedigun", "m_nChargeResistType", conf, "m_bAttack2Down");
+		CWeaponMedigun_m_flEndResistCharge = DeriveOffsetFromEntProp("CWeaponMedigun", "m_nChargeResistType", conf, "m_flEndResistCharge");
+		CTFPlayer_m_flTauntNextStartTime = DeriveOffsetFromEntProp("CTFPlayer", "m_iSpawnCounter", conf, "m_flTauntNextStartTime");
 
 		delete conf;
 	}
@@ -1119,22 +1132,6 @@ public void OnPluginStart() {
 		sdkcall_GetMaxHealth = EndPrepSDKCall();
 
 		delete conf;
-	}
-
-	{
-		// EntData offsets
-		CBaseObject_m_flHealth = FindSendPropInfo("CBaseObject", "m_bHasSapper") - 4;
-		CObjectSentrygun_m_flShieldFadeTime = FindSendPropInfo("CObjectSentrygun", "m_nShieldLevel") + 4;
-		CTFPlayerShared_m_flFeignDeathEnd = FindSendPropInfo("CTFPlayer", "m_bFeignDeathReady") - 4;
-		CTFLunchBox_m_hThrownPowerUp = FindSendPropInfo("CTFLunchBox", "m_bBroken") - 4;
-		CTFWeaponBase_m_bCurrentAttackIsDuringDemoCharge = FindSendPropInfo("CTFWeaponBase", "m_flReloadPriorNextFire") + 12;
-		CTFPlayerShared_m_fEnergyDrinkConsumeRate = FindSendPropInfo("CTFPlayer", "m_flInvisChangeCompleteTime") + 24;
-		CTFStunBall_m_flCreationTime = FindSendPropInfo("CTFStunBall", "m_iType") + 4;
-		CTFPlayer_m_bIsTeleportingUsingEurekaEffect = FindSendPropInfo("CTFPlayer", "m_flKartNextAvailableBoost") + 8;
-		CTFPlayer_m_eEurekaTeleportTarget = FindSendPropInfo("CTFPlayer", "m_flHandScale") + 16;
-		CWeaponMedigun_m_flReleaseStartedAt = FindSendPropInfo("CWeaponMedigun", "m_flChargeLevel") - 8;
-		CWeaponMedigun_m_bAttack2Down = FindSendPropInfo("CWeaponMedigun", "m_nChargeResistType") + 9;
-		CWeaponMedigun_m_flEndResistCharge = FindSendPropInfo("CWeaponMedigun", "m_nChargeResistType") + 12;
 	}
 
 	// this is done this way so all failures are logged simultaneously rather than one by one
@@ -1351,6 +1348,45 @@ bool ValidateOffset(const char[] name, any offset) {
 		return true;
 	}
 	return false;
+}
+
+/**
+ * Derive a member offset from an EntProp via gamedata
+ * @param cls		ServerClass name
+ * @param prop		EntProp name
+ * @param conf		Valid gamedata handle
+ * @param member	Member name, used for gamedata entry
+*/
+int DeriveOffsetFromEntProp(const char[] cls, const char[] prop, const GameData conf, const char[] member) {
+	char entry[128];
+	int offset = FindSendPropInfo(cls, prop);
+	if (offset != -1) {
+		Format(entry, sizeof(entry), "%s.%s-%s", cls, prop, member);
+
+		int conf_offset = conf.GetOffset(entry);
+		if (conf_offset != -1) {
+			// Prop first, subtract
+			//LogMessage("subtracting %d from %s for %s", conf_offset, prop, member);
+			offset -= conf_offset;
+		}
+		else {
+			Format(entry, sizeof(entry), "%s.%s-%s", cls, member, prop);
+
+			conf_offset = conf.GetOffset(entry);
+			if (conf_offset != -1) {
+				// Member first, add
+				//LogMessage("adding %d to %s for %s", conf_offset, prop, member);
+				offset += conf_offset;
+			}
+			else {
+				LogError("Failed to get offset for %s (class %s, prop %s)", member, cls, prop);
+			}
+		}
+	}
+	else {
+		LogError("Failed to find prop %s.%s for %s", cls, prop, member);
+	}
+	return offset;
 }
 
 bool ValidateHandle(const char[] name, Handle handle) {
