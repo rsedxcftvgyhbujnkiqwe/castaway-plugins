@@ -654,6 +654,8 @@ void BuildMapMenu()
 
 	delete categories;
 
+	g_MapList.SortCustom(SortMapList);
+
 	for (int i = 0; i < g_MapList.Length; i++)
 	{
 		int status = MAPSTATUS_ENABLED;
@@ -689,6 +691,21 @@ void BuildMapMenu()
 	g_LegacyMapMenu.ExitButton = true;
 
 	delete excludeMaps;
+}
+
+int SortMapList(int index1, int index2, Handle array, Handle hndl)
+{
+	ArrayList list = view_as<ArrayList>(array);
+
+	char str1[PLATFORM_MAX_PATH], str2[PLATFORM_MAX_PATH];
+	list.GetString(index1, str1, sizeof(str1));
+	list.GetString(index2, str2, sizeof(str2));
+
+	char mapDisplay1[PLATFORM_MAX_PATH], mapDisplay2[PLATFORM_MAX_PATH];
+	GetMapDisplayName(str1, mapDisplay1, sizeof(mapDisplay1));
+	GetMapDisplayName(str2, mapDisplay2, sizeof(mapDisplay2));
+
+	return strcmp(mapDisplay1, mapDisplay2, false);
 }
 
 public int MenuHandler_MapSelect(Menu menu, MenuAction action, int param1, int param2)
