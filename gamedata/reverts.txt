@@ -552,7 +552,7 @@
 			}
 			"CTFRevolver::CanFireCriticalShot"
 			{
-				"offset"	"CTFRevolver::CanFireCriticalShot"
+				"offset"	"CTFWeaponBase::CanFireCriticalShot"
 				"hooktype"	"entity"
 				"this"		"entity"
 				"return"	"bool"
@@ -1169,6 +1169,24 @@
 				"callconv"	"thiscall"
 				"this"		"entity"
 				"return"	"bool"
+			}
+			"CTFSniperRifle::CanFireCriticalShot"
+			{
+				"offset"	"CTFWeaponBase::CanFireCriticalShot"
+				"hooktype"	"entity"
+				"this"		"entity"
+				"return"	"bool"
+				"arguments"
+				{
+					"bIsHeadshot"
+					{
+						"type"	"bool"
+					}
+					"pTarget"
+					{
+						"type"	"int"
+					}
+				}
 			}
 		}
 	}
